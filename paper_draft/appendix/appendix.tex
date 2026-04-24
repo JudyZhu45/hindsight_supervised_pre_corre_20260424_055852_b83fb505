@@ -1,0 +1,59 @@
+\section{Appendix}
+\label{sec:appendix}
+
+\subsection{Computational Environment}
+
+All experiments were conducted on a CPU-only Linux platform (Python 3.12.8, scikit-learn 1.8.0, sentence-transformers, scipy, matplotlib, seaborn).
+The sentence encoder \texttt{paraphrase-MiniLM-L6-v2} has 22M parameters and produces 384-dimensional embeddings.
+Training time was approximately 8 minutes; evaluation approximately 3 minutes; total runtime approximately 25 minutes.
+All primary experiments use random seed 42; robustness evaluation uses seeds $\{42, 123, 777\}$.
+
+\subsection{Hindsight Labeling Details}
+
+\Tabref{tab:data_stats} summarizes the dataset statistics after hindsight labeling.
+
+\begin{table}[h]
+\centering
+\caption{Dataset statistics after hindsight labeling.}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Dataset} & \textbf{Total Items} & \textbf{Evolved} & \textbf{Labeled Windows} & \textbf{\% Positive} \\
+\midrule
+\personamem & 5,000 & 1,047 (21\%) & 1,192 & 75.5\% \\
+\horizonbench & 4,245 & 2,484 (58.5\%) & 400 & 50.0\% \\
+\bottomrule
+\end{tabular}
+\label{tab:data_stats}
+\end{table}
+
+\subsection{Multi-Seed Robustness Details}
+
+\begin{table}[h]
+\centering
+\caption{Multi-seed robustness of \herald win rate over discrete baseline.
+Evaluated using preference-text embeddings (conservative setting).}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Seed} & \textbf{Win Rate} \\
+\midrule
+42            & 0.280 \\
+123           & 0.180 \\
+777           & 0.210 \\
+\midrule
+\textbf{Mean} & \textbf{0.223 $\pm$ 0.042} \\
+\bottomrule
+\end{tabular}
+\label{tab:robustness}
+\end{table}
+
+\subsection{Preference Co-Dependency Graph Clusters}
+
+Analysis of \horizonbench (400 items, 10 preference domains) identified the following co-drift clusters (edges with $p < 0.05$ by Fisher's exact test):
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+    \item High co-drift: \texttt{writing\_style} $\leftrightarrow$ \texttt{advice\_delivery} $\leftrightarrow$ \texttt{tone\_guideline}
+    \item High co-drift: \texttt{emotional\_support\_style} $\leftrightarrow$ \texttt{philosophical\_engagement}
+    \item Moderate co-drift: \texttt{analytical\_approach} $\leftrightarrow$ \texttt{empirical\_evidence\_integration}
+\end{itemize}
+These clusters align with intuitive semantic groupings: communication style preferences co-drift together, as do reflective/philosophical preferences.

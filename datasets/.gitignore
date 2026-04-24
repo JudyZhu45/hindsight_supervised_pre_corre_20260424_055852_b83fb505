@@ -1,0 +1,8 @@
+*
+
+!.gitignore
+!README.md
+!**/README.md
+!**/samples/
+!**/samples/*.json
+!**/download_instructions.txt

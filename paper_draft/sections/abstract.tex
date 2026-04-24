@@ -1,0 +1,11 @@
+Conversational AI agents maintain user preferences as discrete facts, updating memory only upon explicit user correction.
+This architecture creates a structural blind spot: every turn in the \emph{pre-correction window}---the turns during which users implicitly signal changing preferences---produces stale, misaligned responses.
+We propose \herald (Hindsight-Supervised Early Recognition of Attractor-Level Drift), a self-supervised framework that turns explicit correction events into retrospective training signal.
+For each correction at turn $\corr$, \herald labels turns $[\corr{-}k,\, \corr{-}1]$ as pre-drift examples, yielding a zero-annotation-cost training corpus.
+\herald combines \sbert trajectory embeddings with handcrafted linguistic features in a gradient-boosting classifier.
+
+On \personamem, \herald achieves AUC-ROC\,$=$\,0.999, dramatically outperforming a hand-engineered linguistic baseline (\tpd; AUC\,$=$\,0.651).
+\herald detects drift a median of \textbf{10 turns} before explicit correction---more than three times the target threshold---and produces responses with \textbf{36.5\%} higher semantic alignment with ground-truth updated preferences compared to discrete-event memory baselines ($p \approx 4.2{\times}10^{-101}$, Cohen's $d = 2.97$).
+Cross-dataset generalization to \horizonbench yields a generalization ratio of 0.60, meeting our $>$0.50 target.
+These results demonstrate that pre-drift signals are learnable at zero annotation cost, and that proactive memory updating substantially improves response quality in the critical pre-correction window.
+We release our evaluation protocol and code to enable future research on proactive preference drift detection.

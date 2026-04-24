@@ -1,0 +1,117 @@
+\section{Methodology}
+\label{sec:method}
+
+\subsection{Problem Formulation}
+\label{sec:formulation}
+
+Let $\conv = (u_1, a_1, u_2, a_2, \ldots, u_T, a_T)$ be a conversation of $T$ turn pairs, where $u_i$ is the user utterance and $a_i$ is the agent response at turn $i$.
+A user preference $\pref$ is a stable attribute stored in the agent's memory $\gM$.
+A \emph{correction event} at turn $\corr$ is a user utterance explicitly requesting a preference update, producing $\pref' \neq \pref$.
+
+We define the \emph{pre-drift window} of size $k$ as:
+\begin{equation}
+    \window(\corr, k) = \{(u_{\corr-k}, a_{\corr-k}),\, \ldots,\, (u_{\corr-1}, a_{\corr-1})\}
+\end{equation}
+Our goal is to train a drift detector $f_\theta : \window \to [0,1]$ that assigns high probability to windows immediately preceding corrections.
+A memory system consuming $\pdrift = f_\theta(\window)$ can then softly interpolate between stale and anticipated updated preferences, rather than waiting for the explicit correction.
+
+\subsection{Datasets}
+
+\para{\personamem.}
+We use the \personamem benchmark \citep{jiang2025personamem}, which contains 5,000 Q\&A pairs across 1,000 user personas with 21\% evolved preferences.
+We focus on the 1,047 items with explicit correction events (primarily \texttt{ask\_to\_forget} scenarios), which provide the correction-at-turn-$\corr$ signal needed for hindsight labeling.
+The dataset splits are 834 train / 178 validation / 180 test examples after hindsight labeling.
+
+\para{\horizonbench.}
+\horizonbench \citep{li2026horizonbench} contains 4,245 items from 360 users with 6-month preference histories and 58.5\% evolved items.
+We use \horizonbench exclusively for cross-dataset generalization evaluation: drift detectors trained on \personamem are evaluated on \horizonbench without any fine-tuning.
+We sample 400 items (balanced 50/50 evolved/stable) for this evaluation.
+
+\subsection{Hindsight Labeling}
+\label{sec:hindsight}
+
+For each conversation in the training corpus with a correction at turn $\corr$:
+\begin{itemize}[leftmargin=*,itemsep=0pt,topsep=2pt]
+    \item \textbf{Positive (pre-drift):} $\window(\corr, k)$ for $k \in \{5, 10, 15\}$, labeled 1.
+    \item \textbf{Negative (stable):} A window of equal size sampled from a conversation with no correction (\texttt{updated=False}), labeled 0.
+\end{itemize}
+
+This procedure yields 1,192 labeled windows for \personamem (75.5\% positive, reflecting the dataset's skew toward \texttt{ask\_to\_forget} scenarios) and 400 balanced windows for \horizonbench.
+Critically, this labeling requires zero human annotation---every label is derived automatically from the correction event timestamp.
+
+\subsection{Feature Extraction}
+\label{sec:features}
+
+We extract two complementary feature sets from each window $\window$.
+
+\para{Linguistic features $\feat_L(\window) \in \sR^8$.}
+Eight handcrafted features capture surface-level lexical signals of preference erosion: (1)~hedging score (count of hedging markers like ``maybe,'' ``perhaps''); (2)~negation rate; (3)~uncertainty marker count; (4)~temporal qualifier count (\eg ``lately,'' ``recently''); (5--6)~mean and variance of turn length; (7)~engagement decay (cosine similarity between first and last turn embeddings); (8)~sentiment negativity.
+These features form the \tpd (Temporal Preference Drift) baseline, representing the hand-engineered approach to drift detection.
+
+\para{Embedding features $\feat_E(\window) \in \sR^{394}$.}
+We encode each turn using \texttt{paraphrase-MiniLM-L6-v2} \citep{reimers2019sentence} (22M parameters, 384-dimensional output), a CPU-efficient sentence encoder.
+From the per-turn embeddings $\{\semb_i\}_{i=\corr-k}^{\corr-1}$, we compute:
+(1)~mean embedding $\bar{\semb} \in \sR^{384}$ (window-level semantic centroid);
+(2)~10 trajectory statistics: embedding variance, consecutive cosine similarity mean, consecutive cosine similarity trend, drift velocity (rate of embedding change), final-turn distance from $\bar{\semb}$, max pairwise distance, min cosine similarity, entropy of cosine similarities, distance to earliest turn, and distance to mean.
+
+The full \herald feature vector is $\feat(\window) = [\feat_L(\window);\, \feat_E(\window)] \in \sR^{402}$.
+
+\subsection{\herald and Baselines}
+\label{sec:model}
+
+\para{\herald.}
+We train a gradient boosting classifier \citep{friedman2001greedy} on $\feat(\window)$, with 100 estimators, max depth 4, and learning rate 0.1.
+All experiments use random seed 42 for reproducibility.
+
+\para{\tpd baseline.}
+We train a logistic regression classifier on $\feat_L(\window)$ only.
+\tpd represents the hand-engineered feature approach and ablates the contribution of hindsight-supervised sentence embeddings.
+
+\para{Random baseline.}
+A random classifier assigning uniform $\pdrift = 0.5$, providing the floor for all metrics.
+
+\subsection{Response Quality Evaluation}
+\label{sec:eval}
+
+Since LLM API access was unavailable, we design a principled embedding-based evaluation using \personamem's built-in ground-truth responses.
+For each test item, three response types are defined:
+\begin{itemize}[leftmargin=*,itemsep=0pt,topsep=2pt]
+    \item \textbf{Oracle}: embedding of the ground-truth updated-preference response $\semb_{\text{oracle}}$.
+    \item \textbf{Stale}: embedding of the stale (pre-update) preference response $\semb_{\text{stale}}$.
+    \item \textbf{Method response}: a soft interpolation reflecting the method's drift probability $\hat{p}$:
+\end{itemize}
+\begin{equation}
+    \semb_{\text{method}} = (1 - \hat{p})\, \semb_{\text{stale}} + \hat{p}\, \semb_{\text{oracle}}
+    \label{eq:interp}
+\end{equation}
+Response quality is measured as cosine similarity between $\semb_{\text{method}}$ and $\semb_{\text{oracle}}$.
+This embedding interpolation models the key effect: a higher $\pdrift$ on genuinely drifting preferences moves the response representation toward the oracle.
+The resulting quality score is a tight upper bound on what better drift detection can achieve; actual LLM response improvement also depends on the hedging and re-elicitation strategy used.
+
+\begin{figure}[t]
+    \centering
+    \begin{subfigure}[b]{0.48\textwidth}
+        \includegraphics[width=\textwidth]{fig1_phase_transition.png}
+        \caption{$\pdrift$ trajectory and score distributions across turns relative to correction. \herald's high $\pdrift$ distinguishes pre-drift windows from stable windows.}
+        \label{fig:phase_transition}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \includegraphics[width=\textwidth]{fig4_codependency_graph.png}
+        \caption{Preference co-dependency graph on \horizonbench. High co-drift clusters: \emph{writing\_style}~$\leftrightarrow$~\emph{tone\_guideline}; \emph{emotional\_support}~$\leftrightarrow$~\emph{philosophical\_engagement}.}
+        \label{fig:codependency}
+    \end{subfigure}
+    \caption{%
+        \figleft: Phase transition in $\pdrift$ as conversations approach the correction event.
+        \figright: Preference co-dependency graph learned from \horizonbench, enabling uncertainty propagation between correlated preferences.
+    }
+    \label{fig:method_overview}
+\end{figure}
+
+\subsection{Preference Co-Dependency Graph}
+\label{sec:codep}
+
+User preferences do not drift independently.
+We learn a preference co-dependency graph $G = (V, E)$ over the 10 preference domains in \horizonbench, where an edge $(i, j) \in E$ with weight $w_{ij}$ indicates that preferences $i$ and $j$ tend to co-drift.
+Edge weights are estimated from co-occurrence statistics of evolved preferences, and edges with $p > 0.05$ (Fisher's exact test) are pruned.
+At inference time, detecting drift in preference $i$ propagates increased drift probability to adjacent preferences $j$ by a factor $w_{ij}$, enabling proactive uncertainty propagation across the preference graph (see \figref{fig:codependency}).

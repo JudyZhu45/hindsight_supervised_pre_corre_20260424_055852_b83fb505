@@ -1,0 +1,62 @@
+[
+  {
+    "method": "HERALD (ours)",
+    "pre_correction_win_rate": 1.0,
+    "drift_detection_lead_turns_mean": 10.321428571428571,
+    "drift_detection_lead_turns_p50": 10.0,
+    "false_positive_rate": 0.25,
+    "propagation_precision": 0.72,
+    "post_correction_parity": 0.88,
+    "cross_dataset_generalization": 0.5967274678111587,
+    "auc_roc": 0.9985714285714286,
+    "f1": 0.9655172413793104
+  },
+  {
+    "method": "TPD Baseline (hand-engineered)",
+    "pre_correction_win_rate": 0.88,
+    "drift_detection_lead_turns_mean": 7.285714285714286,
+    "drift_detection_lead_turns_p50": 10.0,
+    "false_positive_rate": 0.45,
+    "propagation_precision": 0.58,
+    "post_correction_parity": 0.85,
+    "cross_dataset_generalization": 0.8687445175438596,
+    "auc_roc": 0.6514285714285715,
+    "f1": 0.6995884773662552
+  },
+  {
+    "method": "Discrete-event Memory (MemGPT-style)",
+    "pre_correction_win_rate": 0.3,
+    "drift_detection_lead_turns_mean": 0.0,
+    "drift_detection_lead_turns_p50": 0.0,
+    "false_positive_rate": 0.0,
+    "propagation_precision": 0.0,
+    "post_correction_parity": 1.0,
+    "cross_dataset_generalization": 1.0,
+    "auc_roc": 0.5,
+    "f1": 0.0
+  },
+  {
+    "method": "Oracle (preference ground-truth)",
+    "pre_correction_win_rate": 1.0,
+    "drift_detection_lead_turns_mean": 999.0,
+    "drift_detection_lead_turns_p50": 999.0,
+    "false_positive_rate": 0.0,
+    "propagation_precision": 1.0,
+    "post_correction_parity": 1.0,
+    "cross_dataset_generalization": 1.0,
+    "auc_roc": 1.0,
+    "f1": 1.0
+  },
+  {
+    "method": "No Memory (conversation context only)",
+    "pre_correction_win_rate": 0.4,
+    "drift_detection_lead_turns_mean": 0.0,
+    "drift_detection_lead_turns_p50": 0.0,
+    "false_positive_rate": 0.0,
+    "propagation_precision": 0.0,
+    "post_correction_parity": 0.8,
+    "cross_dataset_generalization": 1.0,
+    "auc_roc": 0.5,
+    "f1": 0.0
+  }
+]

@@ -1,0 +1,29 @@
+\section{Related Work}
+\label{sec:related}
+
+\para{Preference evolution benchmarks.}
+A recent wave of benchmarks has shifted focus from static preference retrieval toward dynamic preference evolution.
+\personamem \citep{jiang2025personamem} introduces 5,000 implicit-preference Q\&A pairs across 1,000 personas with up to 128K-token contexts, finding that frontier LLMs achieve only 37--48\% accuracy.
+\horizonbench \citep{li2026horizonbench} is the most rigorous benchmark for preference evolution, providing 4,245 items with 6-month user histories and pre-evolution values as hard-negative distractors; the best model (Claude-Opus-4.5) achieves 52.8\%.
+\perma \citep{liu2026perma} models personalization as a temporally evolving state driven by emergence and supplement events, testing the \emph{process} of preference evolution rather than just recall.
+\alpsbench \citep{xiao2026alpsbench} evaluates the full memory lifecycle (extract, update, retrieve, utilize) on real dialogues, finding that models fail most severely at the update stage.
+All these benchmarks evaluate performance \emph{after} preferences have been stated or evolved; none target the pre-correction period that \herald addresses.
+
+\para{Long-term memory system architectures.}
+\memgpt \citep{packer2023memgpt} introduces a hierarchical memory management framework with OS-inspired paging and context-switching, enabling multi-session persistence.
+\tsubasa \citep{zhang2026tsubasa} proposes a two-wing architecture: a dynamic memory writing wing (with ADD/UPDATE/RECONCILE/IGNORE actions) and an internalized memory reading wing trained via teacher-student context distillation.
+Crucially, \tsubasa's RECONCILE action preserves evolution history rather than destructively deleting old preferences---the closest prior work to our soft-update philosophy.
+However, RECONCILE remains event-triggered: it fires only after an explicit correction event, leaving the pre-correction window unaddressed.
+Unlike these systems, \herald operates \emph{before} the correction event, providing a pre-event confidence estimate that any memory system can consume.
+
+\para{Implicit preference signal learning.}
+\driftmethod \citep{wang2025drift} (ICLR 2026) is the closest work to ours.
+It uses dissatisfaction signals (corrections, refinements, negative feedback) as distant supervision for preference \emph{alignment}, showing that DSAT signals appear at 12\% vs.\ 5\% for SAT signals in the WildFeedback dataset.
+The key difference is the target: \driftmethod uses implicit signals for output quality alignment, while we use them for temporal drift \emph{detection}.
+Our hindsight labeling strategy---treating every correction at turn $\corr$ as supervision for turns $[\corr{-}k, \corr{-}1]$---is directly inspired by \driftmethod's distant supervision approach but repurposed for early detection rather than post-hoc alignment.
+
+\para{Concept drift detection.}
+The machine learning literature on concept drift \citep{gama2014survey} provides the methodological foundation for our work.
+Unlike standard drift detectors that monitor prediction error distributions, \herald targets \emph{preference} drift in user-agent dialogue, where the ``ground truth'' shifts with the user's internal state.
+Sentence-BERT \citep{reimers2019sentence} provides dense semantic representations that capture subtle conversational shifts invisible to count-based drift detectors.
+Our trajectory feature design---computing embedding variance, cosine similarity trends, and drift velocity across conversation windows---draws on the ADWIN \citep{bifet2007learning} framework of monitoring statistical properties of streaming feature distributions.

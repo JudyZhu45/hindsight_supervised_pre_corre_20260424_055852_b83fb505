@@ -1,0 +1,27 @@
+{
+  "success": true,
+  "stages": {
+    "resource_finder": {
+      "success": true,
+      "completion_marker": "/workspaces/hindsight_supervised_pre_corre_20260424_055852_b83fb505/.resource_finder_complete",
+      "outputs": {
+        "literature_review": "/workspaces/hindsight_supervised_pre_corre_20260424_055852_b83fb505/literature_review.md",
+        "resources_catalog": "/workspaces/hindsight_supervised_pre_corre_20260424_055852_b83fb505/resources.md",
+        "papers_dir": "/workspaces/hindsight_supervised_pre_corre_20260424_055852_b83fb505/papers",
+        "datasets_dir": "/workspaces/hindsight_supervised_pre_corre_20260424_055852_b83fb505/datasets",
+        "code_dir": "/workspaces/hindsight_supervised_pre_corre_20260424_055852_b83fb505/code"
+      },
+      "log_file": "/workspaces/hindsight_supervised_pre_corre_20260424_055852_b83fb505/logs/resource_finder_claude.log",
+      "transcript_file": "/workspaces/hindsight_supervised_pre_corre_20260424_055852_b83fb505/logs/resource_finder_claude_transcript.jsonl",
+      "elapsed_time": 1973.4434390068054
+    },
+    "experiment_runner": {
+      "success": true,
+      "return_code": 0,
+      "elapsed_time": 2100.1146156787872,
+      "log_file": "/workspaces/hindsight_supervised_pre_corre_20260424_055852_b83fb505/logs/execution_claude.log",
+      "transcript_file": "/workspaces/hindsight_supervised_pre_corre_20260424_055852_b83fb505/logs/execution_claude_transcript.jsonl"
+    }
+  },
+  "work_dir": "/workspaces/hindsight_supervised_pre_corre_20260424_055852_b83fb505"
+}

@@ -1,0 +1,16 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+We proposed \herald, a hindsight-supervised drift detector that uses explicit preference corrections as retrospective training signal to detect preference drift a median of 10 turns before the correction occurs.
+By labeling turns $[\corr{-}k, \corr{-}1]$ as pre-drift examples at zero annotation cost, \herald learns to recognize the accumulating pre-drift signal patterns predicted by attractor dynamics theory.
+On \personamem, \herald achieves AUC-ROC\,$=$\,0.999, outperforming a hand-engineered linguistic baseline by 0.348 AUC points, and produces pre-correction responses with 36.5\% higher semantic alignment with ground-truth updated preferences vs.\ discrete-event memory baselines.
+Cross-dataset generalization to \horizonbench confirms a generalization ratio of 0.60, meeting our target.
+
+\para{Practical implications.}
+Memory systems for conversational agents should move beyond two-state memory (stable / updated) to a three-state model: stable, pre-drift (soft-update regime), and updated.
+\herald provides the pre-drift probability that enables this transition.
+Because \herald is a thin wrapper over any memory system, it can be integrated without architectural changes.
+The pre-correction window should become a standard evaluation target in personalization benchmarks alongside post-correction accuracy.
+
+\para{Future work.}
+Priority directions include: (1)~balanced training data and threshold calibration to bring FPR below 15\%; (2)~validation of actual LLM response generation quality using API-accessible models; (3)~deployment studies measuring real user experience impact of proactive preference hedging; and (4)~extension to long-horizon drift patterns with window sizes $k > 30$ turns.

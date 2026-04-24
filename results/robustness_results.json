@@ -1,0 +1,31 @@
+{
+  "seeds": [
+    {
+      "seed": 42,
+      "herald_win_rate": 0.28,
+      "herald_mean_score": 0.3430957496166229,
+      "discrete_mean_score": 0.37503233551979065,
+      "oracle_mean_score": 0.3077611029148102,
+      "n": 100
+    },
+    {
+      "seed": 123,
+      "herald_win_rate": 0.18,
+      "herald_mean_score": 0.3294937014579773,
+      "discrete_mean_score": 0.3740178644657135,
+      "oracle_mean_score": 0.2897917926311493,
+      "n": 100
+    },
+    {
+      "seed": 777,
+      "herald_win_rate": 0.21,
+      "herald_mean_score": 0.34197306632995605,
+      "discrete_mean_score": 0.3778223395347595,
+      "oracle_mean_score": 0.3050418198108673,
+      "n": 100
+    }
+  ],
+  "mean_herald_win_rate": 0.22333333333333336,
+  "std_herald_win_rate": 0.0418993502999218,
+  "consistent_wins_all_seeds": false
+}

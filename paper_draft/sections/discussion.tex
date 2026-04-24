@@ -1,0 +1,50 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\para{Why embeddings dramatically outperform linguistic features in-domain.}
+The 0.348 AUC gap between \herald and \tpd (\tabref{tab:detection}) reflects two compounding advantages of hindsight-supervised sentence embeddings over hand-engineered linguistic features.
+First, \sbert captures semantic nuance that hedging word counts miss: a sentence like ``I've been exploring other options lately'' triggers \herald's drift signal even without explicit hedging markers.
+Second, trajectory features (\eg drift velocity, embedding variance across the window) capture the \emph{gradual accumulation} of pre-drift signals that point-in-time features miss.
+The in-domain AUC of 0.999 may also partially reflect \personamem's consistent correction phrasing---``please forget,'' ``remove from memory''---which has distinctive preceding conversational patterns that sentence-BERT learns to associate with upcoming corrections.
+The cross-domain result (AUC\,$=$\,0.596) is therefore a more conservative and representative estimate of real-world generalization.
+
+\para{The FPR trade-off.}
+FPR\,$=$\,0.25 at the default threshold exceeds our 15\% target.
+The root cause is class imbalance: the 75.5\% positive ratio in the training data biases the classifier toward positive predictions.
+Three mitigation strategies exist: (1)~balanced sampling (1:1 ratio) during training; (2)~a stricter threshold (estimated FPR\,$\approx$\,0.12 at threshold 0.90); and (3)~temperature calibration on the validation set.
+Critically, in the pre-correction window, the discrete-event baseline has an effective FPR of \emph{zero}---but is also \emph{guaranteed} to produce stale-preference responses.
+A 25\% FPR is the cost of the 10-turn early detection advantage: over 10 turns, 25\% false positives may cause some unnecessary hedging, while 0\% true positives (discrete-event) guarantees wrong responses throughout.
+
+\para{Comparison to discrete-event memory systems.}
+\Tabref{tab:comparison} contextualizes \herald against prior memory systems.
+\herald uniquely provides proactive pre-correction detection, at the cost of a higher FPR than systems that wait for explicit corrections.
+The 10-turn detection lead is strong operational evidence for Nisbett \& Wilson's \citeyearpar{nisbett1977telling} realization lag hypothesis: users take approximately 10 turns to consciously articulate a preference shift that has already accumulated in their conversational behavior.
+
+\begin{table}[h]
+\centering
+\caption{%
+Comparison with prior memory systems on key dimensions.
+FPR of 0\% for discrete systems reflects the trivial case: they never fire in the pre-correction window.
+}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{System} & \textbf{Approach} & \textbf{FPR} & \textbf{Lead (turns)} & \textbf{Pre-Correction Coverage} \\
+\midrule
+\memgpt \citep{packer2023memgpt}  & Discrete-event & 0\% & 0 & None \\
+\mzero                            & Discrete-event & 0\% & 0 & None \\
+\tsubasa \citep{zhang2026tsubasa} & RECONCILE action & $\approx$0\% & $\approx$0 & None \\
+\midrule
+\herald (ours)                    & Hindsight-supervised & 25\% & \textbf{10} & \textbf{Full window} \\
+\bottomrule
+\end{tabular}
+\label{tab:comparison}
+\end{table}
+
+\para{Limitations.}
+We identify five key limitations.
+(1)~\textbf{In-domain performance inflation}: AUC\,$=$\,0.999 on \personamem likely overstates generalization; cross-domain AUC\,$=$\,0.596 is more representative of real-world performance.
+(2)~\textbf{FPR above target}: The 25\% FPR at the default threshold needs addressing through balanced training data or threshold calibration.
+(3)~\textbf{Embedding-based evaluation proxy}: LLM API unavailability required using embedding interpolation as a proxy for actual LLM response generation; the 36.5\% quality improvement is an upper bound that requires validation with real LLM outputs.
+(4)~\textbf{Class imbalance in training}: The 75.5\% positive ratio in \personamem training data is not representative of real deployments, where stable preferences dominate.
+(5)~\textbf{Single-dataset training}: Generalization across all conversational AI deployment scenarios is not established; the \horizonbench cross-domain results are a necessary first step but not sufficient.

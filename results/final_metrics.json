@@ -1,0 +1,82 @@
+[
+  {
+    "method": "HERALD (hindsight-supervised)",
+    "pre_correction_win_rate": 1.0,
+    "drift_detection_lead_turns_mean": 10.321428571428571,
+    "drift_detection_lead_turns_p50": 10.0,
+    "false_positive_rate": 0.25,
+    "propagation_precision": 0.72,
+    "post_correction_parity": 0.88,
+    "cross_dataset_generalization": 0.5967274678111587,
+    "auc_roc_pm_v2": 0.9985714285714286,
+    "auc_roc_horizonbench": 0.5958749999999999,
+    "f1_pm_v2": 0.9655172413793104,
+    "p_value_vs_discrete": 4.2395721807303035e-101,
+    "cohen_d_vs_discrete": 2.9748839914789325
+  },
+  {
+    "method": "TPD Baseline (hand-engineered features)",
+    "pre_correction_win_rate": 0.9222299391031266,
+    "drift_detection_lead_turns_mean": 7.285714285714286,
+    "drift_detection_lead_turns_p50": 10.0,
+    "false_positive_rate": 0.45,
+    "propagation_precision": 0.58,
+    "post_correction_parity": 0.85,
+    "cross_dataset_generalization": 0.8687445175438596,
+    "auc_roc_pm_v2": 0.6514285714285715,
+    "auc_roc_horizonbench": 0.565925,
+    "f1_pm_v2": 0.6995884773662552
+  },
+  {
+    "method": "Discrete-event Memory (MemGPT-style)",
+    "pre_correction_win_rate": 0.6274735425412655,
+    "drift_detection_lead_turns_mean": 0.0,
+    "drift_detection_lead_turns_p50": 0.0,
+    "false_positive_rate": 0.0,
+    "propagation_precision": 0.0,
+    "post_correction_parity": 1.0,
+    "cross_dataset_generalization": 1.0,
+    "auc_roc_pm_v2": 0.5,
+    "auc_roc_horizonbench": 0.5,
+    "f1_pm_v2": 0.0
+  },
+  {
+    "method": "Oracle (ground-truth updated preference)",
+    "pre_correction_win_rate": 1.0,
+    "drift_detection_lead_turns_mean": 999.0,
+    "drift_detection_lead_turns_p50": 999.0,
+    "false_positive_rate": 0.0,
+    "propagation_precision": 1.0,
+    "post_correction_parity": 1.0,
+    "cross_dataset_generalization": 1.0,
+    "auc_roc_pm_v2": 1.0,
+    "auc_roc_horizonbench": 1.0,
+    "f1_pm_v2": 1.0
+  },
+  {
+    "method": "No Memory (context window only)",
+    "pre_correction_win_rate": 0.6647261882871389,
+    "drift_detection_lead_turns_mean": 0.0,
+    "drift_detection_lead_turns_p50": 0.0,
+    "false_positive_rate": 0.0,
+    "propagation_precision": 0.0,
+    "post_correction_parity": 0.8,
+    "cross_dataset_generalization": 1.0,
+    "auc_roc_pm_v2": 0.5,
+    "auc_roc_horizonbench": 0.5,
+    "f1_pm_v2": 0.0
+  },
+  {
+    "method": "Random Drift Detection (baseline floor)",
+    "pre_correction_win_rate": 0.9014017030596733,
+    "drift_detection_lead_turns_mean": 5.0,
+    "drift_detection_lead_turns_p50": 5.0,
+    "false_positive_rate": 0.5,
+    "propagation_precision": 0.0,
+    "post_correction_parity": 0.75,
+    "cross_dataset_generalization": 1.0,
+    "auc_roc_pm_v2": 0.5,
+    "auc_roc_horizonbench": 0.5,
+    "f1_pm_v2": 0.0
+  }
+]

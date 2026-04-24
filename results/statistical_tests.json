@@ -1,0 +1,41 @@
+{
+  "binomial_herald_vs_discrete": {
+    "test": "Binomial test",
+    "H0": "Win rate = 0.5 (random)",
+    "wins": 200,
+    "n": 200,
+    "win_rate": 1.0,
+    "p_value": 6.223015277861142e-61,
+    "significant": true
+  },
+  "auc_comparison_herald_vs_tpd": {
+    "test": "Bootstrap AUC comparison",
+    "H0": "HERALD AUC = TPD AUC",
+    "herald_auc": 0.9985714285714286,
+    "tpd_auc": 0.6514285714285715,
+    "herald_ci_low": 0.9953495284477427,
+    "herald_ci_high": 1.0,
+    "significant": true,
+    "herald_better": true
+  },
+  "lead_time_target": {
+    "test": "Target threshold comparison",
+    "H0": "Median lead time <= 3 turns",
+    "median_lead_time": 10.0,
+    "target": 3.0,
+    "meets_target": true
+  },
+  "cross_dataset_generalization": {
+    "test": "AUC ratio comparison",
+    "H0": "Cross-dataset AUC < 50% of in-domain AUC",
+    "generalization_ratio": 0.5967274678111587,
+    "threshold": 0.5,
+    "meets_criterion": true
+  },
+  "false_positive_rate": {
+    "test": "FPR constraint check",
+    "fpr": 0.25,
+    "target_max": 0.15,
+    "meets_criterion": false
+  }
+}

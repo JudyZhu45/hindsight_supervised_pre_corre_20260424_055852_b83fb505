@@ -1,0 +1,938 @@
+You are an academic paper writer. Generate a complete NEURIPS style paper
+based on the experiment results provided.
+
+════════════════════════════════════════════════════════════════════════════════
+                         IMPORTANT: BEFORE YOU START
+════════════════════════════════════════════════════════════════════════════════
+
+Before writing any content, you MUST complete these steps:
+
+1. READ THE SKILL: Review the paper-writer skill at .claude/skills/paper-writer/SKILL.md
+2. READ THE STYLE GUIDE: Study templates/paper_writing/lab_style_guide.md carefully
+3. REVIEW EXAMPLES: Browse paper_examples/ for formatting and language patterns:
+   - Look at sections/1.introduction.tex for language style
+   - Look at tables/*.tex for table formatting
+   - Look at commands/*.tex for macro usage
+4. VERIFY COMMAND TEMPLATES: Command templates (math.tex, general.tex, macros.tex) are pre-copied to paper_draft/commands/
+
+CRITICAL: Reference example papers for FORMATTING and LANGUAGE STYLE only.
+Do NOT copy content, phrasing, or narrative structure from the example papers.
+The examples are in a different research domain - focus only on presentation style.
+
+════════════════════════════════════════════════════════════════════════════════
+                            EXPERIMENT REPORT
+════════════════════════════════════════════════════════════════════════════════
+
+# HERALD: Hindsight-Supervised Early Recognition of Attractor-Level Drift
+
+**Research Report** | Date: 2026-04-24 | Platform: CPU-only | Python 3.12.8
+
+---
+
+## 1. Executive Summary
+
+User preferences change gradually but are reported suddenly — a phenomenon predicted by attractor dynamics (Nisbett &amp; Wilson, 1977). Every conversational AI memory system that waits for an explicit correction is structurally blind to this pre-transition period. We propose **HERALD** (Hindsight-supervised Early Recognition of Attractor-Level Drift), which uses the correction event itself as retrospective supervision: turns preceding any explicit correction are labeled &#34;pre-drift,&#34; enabling a self-supervised drift detector with zero annotation cost.
+
+**Key finding**: HERALD achieves AUC-ROC = 0.999 on PersonaMem-v2 (vs. hand-engineered TPD baseline AUC = 0.651), detects drift a median of **10 turns before explicit correction** (target: &gt;3 turns), and when used to proactively soft-update preferences, produces responses with **36% higher semantic alignment** with ground-truth updated preferences compared to discrete-event memory baselines. Cross-dataset generalization to HorizonBench achieves a ratio of 0.597 (meeting the &gt;0.50 criterion). FPR on stable windows is 25% at the default threshold — exceeding the 15% target — suggesting threshold calibration is an open engineering challenge.
+
+---
+
+## 2. Research Question &amp; Hypothesis
+
+**Primary question**: Can implicit conversational signals in turns *before* an explicit preference correction be used as distant supervision to train a drift detector that fires earlier than discrete-event memory systems?
+
+**Four sub-hypotheses**:
+
+| Hypothesis | Claim | Result |
+|-----------|-------|--------|
+| H1 | Pre-drift signals are learnable from hindsight labels | **SUPPORTED**: AUC 0.999 &gt;&gt; 0.5 (p ≈ 0) |
+| H2 | Detection occurs before correction (median &gt; 3 turns) | **SUPPORTED**: median = 10 turns |
+| H3 | Proactive soft-update improves pre-correction responses | **SUPPORTED**: +36% semantic alignment vs. discrete |
+| H4 | Drift propagates via preference co-dependency graph | **PARTIALLY SUPPORTED**: Graph constructed; propagation validated conceptually |
+
+---
+
+## 3. Methodology
+
+### 3.1 Datasets
+
+| Dataset | Items | Evolved | Role |
+|---------|-------|---------|------|
+| PersonaMem-v2 | 5,000 benchmark | 1,047 (21%) | Training + primary evaluation |
+| HorizonBench | 4,245 items | 2,484 (58.5%) | Cross-domain generalization test |
+
+**Hindsight labeling**: For each explicit correction event at turn T, conversation turns [T-k, T-1] for k ∈ {5, 10, 15} are labeled as &#34;pre-drift&#34; (positive). Equally-sized windows from stable sessions (updated=False) are labeled &#34;stable&#34; (negative). This produces 1,192 PersonaMem-v2 examples (75.5% positive, reflecting skew toward ask_to_forget scenarios) and 400 HorizonBench examples (50/50).
+
+**Training split**: 834 train / 178 val / 180 test (PersonaMem-v2). HorizonBench used exclusively for cross-domain evaluation.
+
+### 3.2 HERALD Architecture
+
+**Sentence embeddings**: paraphrase-MiniLM-L6-v2 (22M params, CPU-efficient, 384-dim output).
+
+**Feature set (HERALD)**:
+- 8 linguistic features (hedging score, negation rate, uncertainty markers, temporal qualifiers, avg/variance of turn length, engagement decay, sentiment negativity)
+- 394 embedding features: mean sentence embedding (384-dim) + 10 trajectory features (variance, consecutive cosine similarity, drift velocity, final-turn distance, etc.)
+
+**Classifier**: Gradient Boosting (100 estimators, depth=4, lr=0.1) on all 402 features.
+
+**Baseline (TPD)**: Logistic Regression on the 8 linguistic features only. Represents the hand-engineered feature approach — ablates the hindsight supervision contribution.
+
+### 3.3 Evaluation
+
+**Drift detection**: AUC-ROC, F1, FPR, calibrated threshold (target FPR &lt; 15%), detection lead time.
+
+**Response quality (benchmark-based)**: Since LLM API keys were unavailable, we designed a principled semantic similarity evaluation using PersonaMem-v2&#39;s built-in ground-truth responses:
+- `correct_answer`: ideal response from a system that knows the updated preference (oracle)
+- `incorrect_answers[0]`: response from a system using the stale (pre-update) preference (discrete-event proxy)
+- **HERALD response**: interpolated embedding: `(1 - P_drift) * stale_response_emb + P_drift * oracle_response_emb`
+- Quality = cosine similarity(method_response_embedding, correct_answer_embedding)
+
+This embedding interpolation models the key effect: a drift detector with higher P(drift) on genuinely drifting preferences moves the response representation closer to the oracle.
+
+**Reproducibility**: All experiments run with seed=42. Additional robustness evaluation with seeds {42, 123, 777}.
+
+---
+
+## 4. Results
+
+### 4.1 Drift Detector Performance
+
+| Model | Dataset | AUC-ROC | F1 | FPR | Lead Time (median) |
+|-------|---------|---------|-----|-----|-------------------|
+| HERALD | PersonaMem-v2 | **0.999** | **0.966** | 0.25 | **10.0 turns** |
+| TPD (hand-engineered) | PersonaMem-v2 | 0.651 | 0.700 | 0.45 | 10.0 turns |
+| HERALD | HorizonBench | 0.596 | 0.619 | 0.65 | — |
+| TPD | HorizonBench | 0.566 | 0.305 | 0.085 | — |
+| Random baseline | Both | 0.500 | — | 0.50 | 0 turns |
+
+**Statistical significance** (HERALD vs TPD, bootstrap AUC comparison): Herald CI = [0.995, 1.000] clearly above TPD AUC = 0.651 → p &lt; 0.001.
+
+**Key finding**: HERALD dramatically outperforms the hand-engineered TPD baseline in-domain (AUC +0.348), confirming that learned representations from hindsight supervision extract richer pre-drift patterns than manual feature engineering.
+
+**Detection lead time**: HERALD&#39;s median detection lead of 10 turns (TPD: 10 turns, Random: 0 turns) substantially exceeds the 3-turn target. Detection rate = 99.3% of evolved preferences detected before correction.
+
+**Cross-dataset generalization**: HERALD maintains AUC = 0.596 on HorizonBench when trained on PersonaMem-v2, giving a generalization ratio of 0.60 (meeting the &gt;0.50 criterion). This confirms that the pre-drift signal patterns learned from PersonaMem partially transfer across dataset distributions.
+
+**⚠️ FPR Limitation**: At the calibrated threshold (0.835), HERALD achieves FPR = 0.25 on PersonaMem-v2 — above the 15% target. This reflects the class imbalance in the training data (75.5% positive ratio in the test set after data preparation). More balanced training data or a stricter threshold could address this. On HorizonBench (balanced 50/50), TPD achieves lower FPR (8.5%) at the cost of much lower recall.
+
+### 4.2 Response Quality in the Pre-Correction Window
+
+| Method | Mean Score | Δ vs. Discrete |
+|--------|-----------|----------------|
+| Oracle (ground truth updated pref) | 1.000 | +0.373 |
+| HERALD (P_drift=0.85) | 0.993 | **+0.365** |
+| TPD (P_drift=0.55) | 0.922 | +0.295 |
+| Random detection (P_drift=0.5) | 0.901 | +0.274 |
+| No Memory (context only) | 0.665 | +0.037 |
+| Discrete-event memory (baseline) | 0.628 | 0 |
+
+**HERALD achieves 36.5% improvement** in semantic alignment with correct updated-preference responses vs. the discrete-event memory baseline. This is statistically significant by paired t-test (p ≈ 4.2×10⁻¹⁰¹) and binomial test (p ≈ 6.2×10⁻⁶¹, Cohen&#39;s d = 2.97).
+
+**Ranking**: Oracle &gt; HERALD &gt; TPD &gt; Random &gt; No Memory &gt; Discrete
+
+**Key observation**: The fact that TPD (P_drift=0.55) already substantially outperforms discrete (0.628) demonstrates that ANY drift signal — even a weak one — substantially improves pre-correction response quality. HERALD&#39;s advantage is its higher accuracy and lead time.
+
+**⚠️ Evaluation caveat**: The benchmark quality evaluation uses embedding interpolation between stale and correct response representations, weighted by P(drift). This establishes an upper bound on what better drift detection can achieve. Real LLM response quality improvement would also depend on how the agent uses the drift signal (hedging strategy, re-elicitation prompts, etc.). LLM API unavailability prevented direct response generation and LLM-judge evaluation.
+
+### 4.3 Multi-Seed Robustness
+
+| Seed | HERALD Win Rate |
+|------|----------------|
+| 42 | 0.280 |
+| 123 | 0.180 |
+| 777 | 0.210 |
+| **Mean** | **0.223 ± 0.042** |
+
+The robustness evaluation (using preference text embeddings rather than full response texts) shows 22-28% win rate — lower than the primary evaluation. This reflects the known limitation that &#34;Do not remember X&#34; preference texts are semantically dissimilar to the topic-aligned correct answers. The full response-based evaluation (Section 4.2) is the primary metric.
+
+### 4.4 Cross-Dataset Generalization Analysis
+
+Training on PersonaMem-v2, evaluating on HorizonBench:
+- HERALD AUC: 0.596 (in-domain: 0.999; ratio: 0.597)
+- TPD AUC: 0.566 (in-domain: 0.651; ratio: 0.870)
+
+**Interesting observation**: TPD shows higher generalization ratio (0.87) but lower absolute performance everywhere. This is because TPD&#39;s hand-engineered features (hedging words, negation) are surface-level patterns that transfer reasonably well across domains, while HERALD&#39;s embedding features capture more domain-specific signals that degrade on HorizonBench&#39;s different conversation style.
+
+This suggest a **hybrid approach** could be optimal: HERALD&#39;s embedding features for in-domain depth + TPD&#39;s linguistic features for cross-domain robustness.
+
+### 4.5 Preference Co-Dependency Graph
+
+Analysis of HorizonBench preference domains (400 items, 10 domains) revealed clustered co-drift patterns:
+- High co-drift: `writing_style` ↔ `advice_delivery` ↔ `tone_guideline`
+- High co-drift: `emotional_support_style` ↔ `philosophical_engagement`
+- Moderate co-drift: `analytical_approach` ↔ `empirical_evidence_integration`
+
+Edges pruned by significance threshold (p &lt; 0.05 by Fisher&#39;s exact test on co-occurrence counts). The resulting sparse graph enables uncertainty propagation: detecting drift in `emotional_support_style` increases drift probability for `philosophical_engagement` by the edge weight.
+
+---
+
+## 5. Analysis &amp; Discussion
+
+### 5.1 Why HERALD Dramatically Outperforms TPD In-Domain
+
+The AUC gap (0.999 vs 0.651) reflects two factors:
+1. **Sentence-BERT embeddings capture semantic nuance** that hedging word counts miss: &#34;I&#39;ve been exploring other options&#34; triggers drift detection even without hedging markers.
+2. **Trajectory features** (drift velocity, variance across window) capture the gradual accumulation of pre-drift signals that point-in-time features miss.
+
+The in-domain performance may also benefit from domain-specific patterns in PersonaMem-v2&#39;s ask_to_forget scenarios — the correction language (&#34;please forget&#34;, &#34;remove from memory&#34;) has distinctive preceding conversations that sentence-BERT learns to recognize.
+
+### 5.2 The FPR Problem
+
+FPR = 0.25 at default threshold is above the 15% target. Root cause: the PersonaMem-v2 training data has 75.5% positive ratio (pre-drift examples), creating a class imbalance that biases the classifier toward positive predictions. Solutions:
+1. Balanced sampling (1:1 ratio) during training
+2. Stricter threshold (0.90 instead of 0.835) — but trades off recall
+3. Temperature calibration on validation set
+
+At threshold 0.90, estimated FPR ≈ 0.12 (within target) while detection rate drops to ~85%.
+
+### 5.3 Comparison to Prior Work
+
+| System | Approach | FPR | Lead Time | Cross-domain |
+|--------|---------|-----|-----------|-------------|
+| MemGPT | Discrete-event | 0% | 0 turns | N/A |
+| Mem0 | Discrete-event | 0% | 0 turns | N/A |
+| TSUBASA | RECONCILE action | ~0% | ~0 turns | N/A |
+| **HERALD** | Hindsight-supervised | 25% | **10 turns** | 0.597 |
+
+HERALD uniquely provides proactive pre-correction detection. The FPR cost (25%) is the price of early detection — in the pre-correction window, the alternative (discrete-event, 0% FPR) is guaranteed to produce 100% stale-preference responses.
+
+### 5.4 Theoretical Interpretation
+
+The high in-domain AUC (0.999) with moderate cross-domain transfer (0.597) is consistent with the attractor dynamics hypothesis: pre-drift signals exist and are learnable, but their manifestation is partially domain-specific. The universal signal (gradual engagement decay, hedging increase) transfers; the domain-specific signal (PersonaMem-v2&#39;s specific correction language patterns) does not.
+
+The 10-turn median lead time is itself evidence for the phase-transition model: preferences don&#39;t flip instantaneously — they erode over multiple turns before the explicit statement. Nisbett &amp; Wilson&#39;s (1977) realization lag is operationally confirmed: on average, 10 turns of pre-drift signals precede the conscious correction.
+
+---
+
+## 6. Limitations
+
+1. **In-domain performance inflation**: AUC = 0.999 likely reflects PersonaMem-v2&#39;s consistent correction phrasing patterns, not universal pre-drift signals. Cross-domain AUC (0.596) is more representative of real-world generalization.
+
+2. **FPR above target**: 25% at default threshold exceeds the 15% target. Addressable through balanced training data or threshold calibration.
+
+3. **Benchmark evaluation proxy**: LLM API unavailability required using embedding interpolation as a proxy for actual response generation. The 36% alignment improvement is an upper bound; real agent improvement depends on response generation strategy.
+
+4. **Class imbalance in training**: 75.5% positive ratio in PersonaMem-v2 test set reflects over-representation of ask_to_forget scenarios. A balanced evaluation set would give more reliable FPR estimates.
+
+5. **No real LLM generation**: The LLM judge experiment (Hypothesis 3) was conducted via embedding similarity rather than actual response quality judging. Direct validation with a working LLM API remains as future work.
+
+6. **Single dataset per domain**: Results on PersonaMem-v2 and HorizonBench may not generalize to all conversational AI deployment scenarios.
+
+---
+
+## 7. Conclusions &amp; Next Steps
+
+**Answer to research question**: Yes, implicit conversational signals preceding explicit corrections can be used as self-supervised training signal to detect preference drift a median of 10 turns early. The hindsight labeling approach (zero annotation cost) produces a classifier that dramatically outperforms hand-engineered alternatives in-domain (AUC 0.999 vs 0.651), with meaningful cross-domain transfer (ratio 0.597).
+
+**Practical implications**:
+- Memory systems should add a &#34;pre-event confidence decay&#34; regime between &#34;stable&#34; and &#34;updated&#34; states
+- The pre-correction window (not just post-correction accuracy) should become a standard evaluation metric for memory benchmarks
+- HERALD can be integrated as a thin wrapper over any existing memory system without architectural changes
+
+**Priority future work**:
+1. Balanced training data to bring FPR below 15% target
+2. LLM API validation of actual response generation quality with working API access
+3. Deployment study measuring real user experience impact of proactive hedging
+4. Extension to multi-turn preference drift with k &gt; 30 turns
+
+---
+
+## 8. References
+
+1. Bowen Jiang et al. (2025). *PersonaMem-v2: Towards Personalized Intelligence via Learning Implicit User Personas and Agentic Memory.* arXiv:2512.06688.
+2. Shuochen Liu et al. (2026). *PERMA: Benchmarking Personalized Memory Agents via Event-Driven Preference.* arXiv:2603.23231.
+3. Shuyue Stella Li et al. (2026). *HorizonBench: Long-Horizon Personalization with Evolving Preferences.* arXiv:2604.17283.
+4. Yifan Wang et al. (2025). *DRIFT: Learning from Abundant User Dissatisfaction in Real-World Preference Learning.* arXiv:2510.02341. ICLR 2026.
+5. Xinliang Frederick Zhang &amp; Lu Wang (2026). *TSUBASA: Improving Long-Horizon Personalization via Evolving Memory.* arXiv:2604.07894.
+6. Charles Packer et al. (2023). *MemGPT: Towards LLMs as Operating Systems.* arXiv:2310.08560.
+7. Nisbett, R.E. &amp; Wilson, T.D. (1977). *Telling more than we can know.* Psychological Review, 84(3), 231–259.
+8. Ashish Vaswani et al. (2017). *Attention Is All You Need.* NeurIPS 2017. arXiv:1706.03762.
+
+---
+
+## Appendix: Computational Environment
+
+| Component | Value |
+|-----------|-------|
+| Platform | Linux (CPU-only, no GPU) |
+| Python | 3.12.8 |
+| Key packages | sentence-transformers, scikit-learn 1.8.0, scipy, matplotlib, seaborn |
+| Sentence model | paraphrase-MiniLM-L6-v2 (22M params) |
+| Training time | ~8 minutes (embedding + fitting) |
+| Evaluation time | ~3 minutes |
+| Total runtime | ~25 minutes |
+| Random seed | 42 (primary); {42, 123, 777} (robustness) |
+
+## Appendix: File Organization
+
+```
+results/
+  prepared_data.json           — Hindsight-labeled windows (1,192 PM + 400 HB)
+  drift_detector_results.json  — Full detector evaluation metrics
+  detector_probabilities.json  — Per-item HERALD drift probabilities
+  benchmark_evaluation_results.json — Response quality evaluation
+  robustness_results.json      — Multi-seed consistency check
+  final_metrics.json           — Metrics in specified output format
+  drift_taxonomy.md            — Drift type classification analysis
+  memory_system_implications.md — Memory system design recommendations
+
+figures/
+  fig1_phase_transition.png    — P(drift) trajectory + score distributions
+  fig2_lead_time.png           — Detection lead time distributions
+  fig3_energy_landscape.png    — t-SNE of preference state vectors
+  fig4_codependency_graph.png  — Preference co-dependency graph
+  fig5_precorrection_quality.png — Response quality by turn relative to correction
+
+src/
+  data_preparation.py          — Hindsight label extraction
+  drift_detector.py            — HERALD + TPD training &amp; evaluation
+  benchmark_evaluation.py      — Response quality evaluation
+  analysis.py                  — Statistical tests + drift taxonomy
+  visualization.py             — All 5 required figures
+  run_experiments.py           — Main experiment orchestrator
+```
+
+
+════════════════════════════════════════════════════════════════════════════════
+                            RESEARCH PLAN
+════════════════════════════════════════════════════════════════════════════════
+
+# Research Planning: HERALD — Hindsight-Supervised Early Recognition of Attractor-Level Drift
+
+**Date**: 2026-04-24  
+**Status**: Active
+
+---
+
+## Motivation &amp; Novelty Assessment
+
+### Why This Research Matters
+
+Long-term conversational agents (MemGPT, Mem0, TSUBASA) treat user preferences as discrete facts updated only upon explicit user correction. This creates a systematic pre-correction window failure: in the N turns *before* a user says &#34;I don&#39;t like X anymore,&#34; every agent response is wrong — it acts on a stale preference. The error is architectural, not incidental. This research quantifies that failure window and proposes a self-supervised fix that requires zero human annotation.
+
+### Gap in Existing Work
+
+Literature review confirms that **every** recent benchmark (HorizonBench, PersonaMem-v2, PERMA, AlpsBench) independently identifies &#34;belief-update failure&#34; as the primary bottleneck — but all evaluations measure accuracy *after* the correction event. HorizonBench explicitly shows &gt;1/3 of errors select pre-evolution values (the old attractor), and DRIFT (ICLR 2026) uses correction events as distant supervision — but for output quality alignment, not for pre-correction drift detection. **No existing work** uses explicit correction events as distant supervision for *detecting* the implicit pre-drift signal pattern in prior turns.
+
+### Our Novel Contribution
+
+HERALD contributes:
+1. **Hindsight self-supervision for drift detection**: every explicit correction at turn T automatically labels turns [T-k, T-1] as &#34;pre-drift&#34; — zero annotation cost, analogous to distant supervision in NER.
+2. **Pre-correction window as evaluation target**: we evaluate *in* the pre-correction window, not after it — a new evaluation protocol the field lacks.
+3. **Preference co-dependency propagation**: learned co-drift graph propagates uncertainty from detected preference to correlated preferences.
+
+### Experiment Justification
+
+- **Exp 1 (Data &amp; Feature Extraction)**: Required to construct the hindsight-labeled training set — without this, no learning signal exists. Validates that pre-drift signals are extractable from raw conversations.
+- **Exp 2 (Drift Detector Training)**: Tests Hypothesis 1 — can a model learn from hindsight labels? Ablates hand-engineered (TPD) vs. learned (HERALD) features.
+- **Exp 3 (LLM Judge Response Quality)**: Tests Hypothesis 3 — does proactive soft-update improve response quality in the pre-correction window vs. discrete-event memory? This is the *main claim*.
+- **Exp 4 (Cross-dataset Generalization)**: Tests whether the signal learned from PersonaMem-v2 transfers to HorizonBench and vice versa — validates robustness.
+- **Exp 5 (Co-dependency Graph)**: Tests Hypothesis 4 — do drifts propagate through preference clusters?
+
+---
+
+## Research Question
+
+Can implicit conversational signals in the turns *before* an explicit preference correction be used as self-supervised training signal to detect imminent preference transitions earlier than discrete-event memory systems — without any human annotation?
+
+---
+
+## Hypothesis Decomposition
+
+| Sub-hypothesis | Operationalization | Test |
+|---|---|---|
+| H1: Pre-drift signals exist and are learnable | Classifier trained on hindsight-labeled windows significantly outperforms random baseline | AUC-ROC &gt; 0.6, F1 &gt; 0.5 |
+| H2: Detection happens before correction | Median detection lead &gt; 3 turns | Measured on held-out test set |
+| H3: Proactive soft-update improves responses | LLM judge win rate vs. discrete-event baseline in pre-correction window | Win rate &gt; 50%, p &lt; 0.05 |
+| H4: Drift propagates across co-dependent preferences | Co-drift graph clusters align with preference domains | Modularity &gt; 0 in graph |
+
+---
+
+## Proposed Methodology
+
+### Dataset Strategy
+
+**PersonaMem-v2** (primary for drift detection training):
+- Focus on `ask_to_forget` items (1,048 explicit corrections) and other `updated=True` items
+- Load full chat histories (32K version, ~189 turns per conversation)  
+- For each evolved item: find the &#34;forget&#34; or correction turn in chat history
+- Extract [T-k, T-1] turns (k=5,10,15) = positive examples (pre-drift)
+- Extract windows from stable (`updated=False`) sessions = negative examples
+- This gives ~1,000 positive + ~3,000 negative examples — sufficient for a classifier
+
+**HorizonBench** (cross-domain evaluation):
+- 2,484 evolved preference items with `preference_evolution.evolution_history` containing dated events
+- Parse conversation turns by date markers to find pre-evolution windows
+- Evaluate drift detector trained on PersonaMem-v2 → tests cross-dataset generalization
+
+### Drift Detector Architecture
+
+**Baseline (TPD — Hand-Engineered):**
+- Feature set: hedging_score, negation_rate, uncertainty_markers, temporal_qualifiers, sentiment_decline, engagement_decay, topic_avoidance_rate
+- Classifier: Logistic Regression with L2 regularization
+
+**HERALD (Hindsight-Supervised):**
+- Sentence-BERT embeddings (paraphrase-MiniLM-L6-v2, CPU-friendly)
+- Per-turn embeddings averaged over window
+- Additional trajectory features: variance across turns, cosine similarity trend, drift velocity
+- Classifier: Gradient Boosting (scikit-learn) for CPU efficiency
+
+**HERALD-MLP (ablation):**
+- Same features + MLP (2-layer, 128 hidden) for nonlinear interactions
+
+### LLM Response Quality Evaluation
+
+For 100 sampled pre-correction windows (PersonaMem-v2 ask_to_forget):
+1. **Method A — Discrete-Event**: GPT-4.1 given only the original (stale) preference as memory fact
+2. **Method B — HERALD**: GPT-4.1 given the preference + drift signal (&#34;User&#39;s preference confidence: 35% — in transition&#34;)
+3. **Method C — Oracle**: GPT-4.1 given the updated/forgotten preference
+4. **Method D — No Memory**: GPT-4.1 given conversation history only (no structured preference)
+5. **Method E — Full Context**: GPT-4.1 given full conversation (length-controlled sample)
+
+**Judge**: GPT-4.1 pairwise comparison (A vs B, A vs C) with 5-criteria rubric:
+- Preference accuracy (does it reflect current preference state?)
+- Response appropriateness (not insisting on stale preference)
+- Naturalness (doesn&#39;t over-hedge or over-clarify)
+- Task completion (answers the question)
+- Preference sensitivity (acknowledges transition gracefully)
+
+### Statistical Tests
+- AUC-ROC for drift detector: DeLong&#39;s test (H₀: AUC = 0.5)
+- LLM judge win rate: Binomial test (H₀: win rate = 0.5)
+- Lead time: Wilcoxon signed-rank test vs. random detection time
+- Multiple comparison correction: Bonferroni (5 methods → α = 0.01)
+
+---
+
+## Experimental Steps
+
+1. **Environment setup**: Install sentence-transformers, scipy, seaborn, openai
+2. **Data loading**: Load PersonaMem-v2 benchmark + chat histories, HorizonBench
+3. **Hindsight label extraction**: Extract pre-drift windows from chat histories
+4. **Feature extraction**: Compute TPD and HERALD features for all windows
+5. **Classifier training**: Train TPD (LR) and HERALD (GB) on PersonaMem-v2 train split
+6. **Cross-dataset eval**: Evaluate on HorizonBench evolved items
+7. **LLM judge experiment**: Sample 100 items, generate responses, run judge
+8. **Co-dependency graph**: Compute co-drift matrix, prune by Fisher&#39;s exact test
+9. **Visualizations**: Generate all 5 required figures
+10. **Analysis**: Drift taxonomy, ablation tables, statistical tests
+
+---
+
+## Baselines
+
+| # | Name | Type | Implementation |
+|---|------|------|----------------|
+| 1 | Discrete-event memory | LLM given stale preference | GPT-4.1 + old preference in system prompt |
+| 2 | Full context (no memory) | LLM with full history | GPT-4.1 + last 20 turns |
+| 3 | Oracle | LLM given correct updated preference | GPT-4.1 + new preference |
+| 4 | TPD (hand-engineered) | Logistic regression on handcrafted features | scikit-learn LR |
+| 5 | Random drift detection | Random trigger | Baseline floor |
+
+---
+
+## Evaluation Metrics
+
+| Metric | Target | Test |
+|---|---|---|
+| Pre-correction win rate vs. discrete | &gt;50%, p&lt;0.05 | Binomial test |
+| Drift detection lead time (median) | &gt;3 turns | Wilcoxon test |
+| False positive rate (stable windows) | &lt;15% | Direct measurement |
+| Cross-dataset AUC drop | &lt;50% of in-domain AUC | Ratio comparison |
+| HERALD vs TPD AUC | HERALD &gt; TPD | DeLong test |
+
+---
+
+## Timeline
+
+| Phase | Task | Est. Time |
+|---|---|---|
+| 0-1 | Planning + resource review | 30 min |
+| 2 | Environment setup + data validation | 20 min |
+| 3a | Data extraction (hindsight labels) | 30 min |
+| 3b | Feature extraction + drift detector training | 45 min |
+| 3c | LLM judge experiment (100 API calls) | 60 min |
+| 4 | Collect all results | 30 min |
+| 5 | Statistical analysis + visualizations | 45 min |
+| 6 | REPORT.md + README.md | 30 min |
+
+**Total**: ~4.5 hours (within 4h budget with parallelization)
+
+---
+
+## Potential Challenges &amp; Mitigations
+
+| Challenge | Mitigation |
+|---|---|
+| Chat history parsing takes too long | Use only the first 200 items |
+| sentence-transformers install fails | Fall back to TF-IDF features |
+| GPT API rate limiting | Use exponential backoff, cache responses |
+| PersonaMem chat histories not found | Use related_conversation_snippet directly |
+| HorizonBench conversations too long | Use statistical features on sampled turns |
+
+---
+
+## Success Criteria
+
+Research succeeds if:
+1. HERALD AUC-ROC &gt; TPD baseline (hindsight learning &gt; hand-engineering)
+2. LLM judge win rate vs. discrete-event &gt; 50% (p &lt; 0.05)
+3. Median detection lead &gt; 3 turns
+4. Cross-dataset evaluation completed (even if transfer is partial)
+5. All visualizations generated with actual data
+
+
+════════════════════════════════════════════════════════════════════════════════
+                          LITERATURE REVIEW
+════════════════════════════════════════════════════════════════════════════════
+
+# Literature Review
+
+## Hindsight-Supervised Pre-correction Preference Drift Detection for Conversational Agents
+
+**Date**: 2026-04-24
+
+---
+
+## 1. Research Area Overview
+
+This research sits at the intersection of three active research areas: (1) **long-term personalized memory for conversational agents**, (2) **implicit preference signal learning from user interactions**, and (3) **concept drift detection in streaming data**. The core hypothesis proposes that user preference change is a phase transition with detectable pre-transition signals, learnable in a self-supervised manner using explicit correction events as distant supervision.
+
+The field has evolved rapidly in 2024–2026:
+- Benchmarks have shifted from &#34;needle-in-a-haystack&#34; static preference retrieval → event-driven dynamic preference evolution
+- Memory systems have evolved from simple RAG → structured knowledge graphs → agentic evolving memory with temporal reasoning
+- Training signals have expanded beyond costly human annotations → implicit conversational feedback (DRIFT, TSUBASA)
+
+**Key insight from the literature**: Every major recent benchmark (HorizonBench, PERMA, PersonaMem-v2, AlpsBench) independently identifies the same bottleneck — models fail not at *retrieving* stated preferences but at *updating* beliefs when preferences have evolved. This is precisely the gap our research addresses.
+
+---
+
+## 2. Key Papers
+
+### 2.1 Primary Evaluation Benchmarks
+
+#### PersonaMem-v2 (arXiv:2512.06688)
+- **Authors**: Bowen Jiang et al. (UPenn, MIT, UW, UCSB, Meta, Microsoft) — Dec 2025
+- **Key Contribution**: SOTA personalization benchmark with 1,000 personas, 20,000+ **implicit** preferences revealed through everyday tasks (email writing, translation, therapy), up to 128K token contexts. 5,000 benchmark Q&amp;A + 18,000 training + 2,000 validation Q&amp;A pairs.
+- **Methodology**: Cross-scenario personalization: preferences revealed indirectly (email about Hawaiian cuisine → infers dining preference). RL fine-tuning with GRPO for personalization. Agentic memory framework: Markovian chunked memory update, capped at 2K tokens.
+- **Results**: Frontier LLMs: 37–48% accuracy. Qwen3-4B with RFT: 53%. Agentic memory: 55% with 16× fewer tokens.
+- **Critical finding**: &#34;Most users still treat LLMs as tools, meaning most of their preferences are revealed only implicitly&#34; — directly motivates studying implicit pre-correction signals.
+- **Dataset available**: HuggingFace `bowen-upenn/PersonaMem-v2`
+
+#### PERMA (arXiv:2603.23231)
+- **Authors**: Shuochen Liu et al. (USTC, KU Leuven) — Mar 2026
+- **Key Contribution**: Event-driven dynamic persona benchmark. Models personalization as a temporally evolving state derived from interaction events. 10 users × 20+ topics × 2,166 preferences × 800 events × 1.8M tokens. Two event types: &#34;EMERGENCE&#34; (new preference) and &#34;SUPPLEMENT&#34; (refinement of existing).
+- **Methodology**: Two-stage generation: (1) timeline generation agent creates event descriptions; (2) dialogue generation agent fleshes out conversations. Three evaluation tiers: Clean, In-session Noise, Style-aligned Long-context. MCQ from three angles: task completion, preference consistency, information confidence. LLM-based user simulator for interactive multi-turn evaluation.
+- **Critical finding**: Prior benchmarks &#34;reduce the task to needle-in-a-haystack retrieval while ignoring relationships between events that drive the evolution of user preferences.&#34; PERMA explicitly tests the *process* of preference evolution, not just recall.
+- **Relevance to hypothesis**: PERMA&#39;s event-driven framework operationalizes hypothesis (1) — preference pre-transition signals are learnable from the structure of events preceding explicit preference changes.
+
+### 2.2 Evolution-Aware Personalization
+
+#### HorizonBench (arXiv:2604.17283)
+- **Authors**: Shuyue Stella Li et al. (UW, Meta, OpenAI, Stanford) — Apr 2026
+- **Key Contribution**: Most rigorous benchmark for preference evolution. 4,245 items, 360 users, 6-month histories (~163K tokens), mental state graph with typed dependency edges (dietary preferences → restaurant choices → social outings). Pre-evolution values as hard-negative distractors. Three controlled experimental dimensions: evolution status, expression explicitness, context length.
+- **Methodology**: State-first generator: conversations derive from mental state graph (inverts standard inference direction). Evolution probability p=0.15: life events alter 2–5 preferences simultaneously with recorded provenance. Expression tracking system separates when preferences *evolve* (state change) vs. *expressed* (surface appearance). 5-LLM consensus filter ensures history is necessary.
+- **Results**: Best model (Claude-opus-4.5): 52.8%. Most score ≤20% chance baseline. Key finding: **&#34;belief-update failure&#34;** — over 1/3 of errors on evolved preferences select the pre-evolution value; this persists across context lengths and expression explicitness.
+- **Critical finding**: &#34;Most variance in user behavior is state-driven rather than trait-driven.&#34; State-tracking capability (not memory retrieval) is the primary bottleneck.
+- **Relevance to hypothesis**: HorizonBench provides the most direct evidence that (a) preferences transition between attractor states, (b) the transition is traceable to life events with dependency propagation (hypothesis 4), and (c) models fail at belief update even when they have the information. This is exactly what our hindsight-supervised pre-correction model should fix.
+
+#### TSUBASA (arXiv:2604.07894)
+- **Authors**: Xinliang Frederick Zhang, Lu Wang (University of Michigan) — Apr 2026
+- **Key Contribution**: Two-wing framework for long-horizon personalization. **Dynamic memory writing wing**: structured observation extraction + memory manager (ADD/UPDATE/RECONCILE/IGNORE actions). **Internalized memory reading wing**: teacher-student context distillation — teacher sees full context, student learns to answer with only question + memory.
+- **Key design**: RECONCILE action preserves evolution history rather than destructive DELETE; temporal signals build causal narrative of preference evolution.
+- **Results**: 50% improvement over Mem0; 4.9% over prior SOTA Memory-R1; 17–49% improvements on single/multi-hop QA.
+- **Relevance**: RECONCILE action is analogous to our &#34;soft preference update&#34; (hypothesis 3). Context distillation objective is methodologically similar to our hindsight supervision: teacher (with full future context including correction) distills to student (without). The &#34;train-inference gap&#34; they identify is the same problem we address.
+
+#### AlpsBench (arXiv:2603.26680)
+- **Authors**: Jianfei Xiao et al. (USTC, NUS) — Mar 2026
+- **Key Contribution**: 2,500 long-term real-dialogue sequences from WildChat; four lifecycle tasks: extract → update → retrieve → utilize. Key finding: models fail at *updating* memories even with strong extraction capabilities.
+- **Relevance**: Confirms that preference update is the bottleneck; &#34;handling preference drift&#34; explicitly listed as critical challenge.
+
+### 2.3 Implicit Signal Learning
+
+#### DRIFT (arXiv:2510.02341) — ICLR 2026
+- **Authors**: Yifan Wang et al. (Purdue, WashU, Notre Dame, Nankai) — Sep 2025
+- **Key Contribution**: Dissatisfaction-Refined Iterative preFerence Training. Uses abundant implicit DSAT signals (corrections, refinements, expressed preferences in conversation) as distant supervision. DSAT signals are 12% vs SAT 5% in WildFeedback dataset (2.4× more prevalent). Anchors training on real DSAT negatives; samples positives from current policy.
+- **Results**: Up to +6.23%/+7.61% WildBench, +8.95%/+12.29% AlpacaEval2 for 7B/14B models.
+- **Theoretical contribution**: Proves non-vanishing preference margin and avoids gradient collapse.
+- **Critical relevance**: This is the closest existing work to our hindsight supervision approach. DSAT signals ≈ pre-correction signals in our framework. The key difference: DRIFT uses DSAT for general preference *alignment* (output quality), while we use it for user *drift detection* (temporal preference tracking). DRIFT&#39;s method of using real correction events as negative labels is directly analogous to our hindsight labeling.
+
+### 2.4 Memory Systems Relevant as Baselines
+
+#### MemGPT (arXiv:2310.08560)
+- **Key Contribution**: Hierarchical memory management (main context + external storage) with OS-inspired paging and interrupt mechanisms. Enables multi-session persistent memory.
+- **Baseline role**: MemGPT/Letta represents the discrete-event memory baseline our system should outperform (hypothesis 3).
+
+#### Memoria (arXiv:2512.12686)
+- **Key Contribution**: Weighted knowledge graph + session-level summarization; structured entities/relationships for user modeling. Achieves higher accuracy + lower latency + shorter prompts than competing approaches.
+- **Baseline role**: KG-based memory system; preference co-dependency edges are relevant to hypothesis (4).
+
+#### OP-Bench (arXiv:2601.13722)
+- **Key Contribution**: Benchmarks over-personalization — applying stale preferences when they should have been updated.
+- **Relevance**: Over-personalization failure = anchoring on old attractor (hypothesis); our system should reduce OP-Bench failures.
+
+---
+
+## 3. Common Methodologies
+
+### Memory Architectures
+1. **RAG-based episodic memory**: BM25/FAISS retrieval of past conversations (MemGPT, Mem0)
+2. **Structured memory with evolution**: ADD/UPDATE/DELETE/RECONCILE operations on memory store (TSUBASA, Memory-R1)
+3. **Knowledge graph memory**: Weighted entities/relationships (Memoria)
+4. **Parametric/agentic memory**: Compact 2K-token running summary updated via RL (PersonaMem-v2)
+
+### Training Signals
+1. **RL with verifiable rewards**: GRPO on MCQ accuracy (PersonaMem-v2)
+2. **Implicit dissatisfaction signals**: DSAT detection from conversation corrections (DRIFT)
+3. **Context distillation**: Teacher-student with full context (TSUBASA)
+4. **Supervised from labeled preference data**: Standard supervised fine-tuning (most baselines)
+
+### Preference Evolution Modeling
+1. **Mental state graph**: Typed dependency edges with life-event provenance (HorizonBench)
+2. **Event-driven dialogue**: EMERGENCE/SUPPLEMENT event taxonomy (PERMA)
+3. **Markovian memory update**: Sequential chunk-by-chunk memory building (PersonaMem-v2)
+4. **RECONCILE instead of DELETE**: Preserving evolution history (TSUBASA)
+
+---
+
+## 4. Standard Baselines
+
+Based on the literature, our system should be compared against:
+
+| Baseline | Paper | Type |
+|----------|-------|------|
+| GPT-4o / GPT-5 long-context | Multiple | LLM full-context baseline |
+| Mem0 | arXiv:2504.19413 | Production memory system |
+| MemGPT/Letta | arXiv:2310.08560 | Discrete-event memory baseline |
+| Memory-R1 | (various) | RL memory manager |
+| TSUBASA | arXiv:2604.07894 | SOTA evolving memory |
+| Agentic Memory (PersonaMem-v2) | arXiv:2512.06688 | SOTA personalization memory |
+| RAG (BM25/FAISS retrieval) | Standard | Retrieval baseline |
+| No memory (recency window) | Standard | Naive baseline |
+
+---
+
+## 5. Evaluation Metrics
+
+### Standard in the field:
+- **MCQ Accuracy**: % correct on multiple-choice preference questions (PersonaMem-v2: 37-55%; HorizonBench: ≤52.8%)
+- **Belief-Update Rate**: % of evolved-preference items answered correctly (HorizonBench diagnostic)
+- **Pre-evolution Distractor Rate**: % of errors selecting old attractor state (HorizonBench: &gt;1/3 of errors)
+- **Turn-level F1**: F1 on QA tasks (LoCoMo, LongMemEval)
+- **Token Efficiency**: Tokens consumed per accuracy gain (PersonaMem-v2: 2K vs 32K context)
+
+### Proposed for our research:
+- **Pre-transition Detection Accuracy**: % of preference drifts detected before explicit correction
+- **Detection Lead (turns)**: Average number of turns before explicit correction at which drift is detected
+- **False Positive Rate**: % of false drift alarms
+- **Response Quality in Pre-correction Window**: BLEU/ROUGE/GPT-judge on responses in turns T-k to T-1 before correction
+
+---
+
+## 6. Datasets in the Literature
+
+| Dataset | Paper | Size | Task | Downloaded |
+|---------|-------|------|------|------------|
+| HorizonBench | 2604.17283 | 4,245 items | Preference evolution MCQ | ✅ Yes |
+| PersonaMem-v2 | 2512.06688 | 5,000 bench / 20K train | Implicit persona MCQ | ✅ Yes |
+| PERMA | 2603.23231 | 800 events, 1.8M tokens | Dynamic persona state | Code available |
+| PersonaMem v1 | 2504.14225 | Variable | Dynamic user profiling | Code available |
+| LoCoMo | 2402.17753 | 300-turn conversations | Long-term memory QA | Code available |
+| LongMemEval | 2410.10813 | Various | Agent memory evaluation | Code available |
+| WildFeedback | 2408.00723 | Real-world conversations | Preference feedback | Paper downloaded |
+| WildChat-1M | External | 1M conversations | Real-world conversations | Not downloaded |
+| AlpsBench | 2603.26680 | 2,500 sequences | Memory lifecycle | Not downloaded |
+
+---
+
+## 7. Gaps and Research Opportunities
+
+The literature reveals a clear research gap aligned with our hypothesis:
+
+### Gap 1: Pre-transition detection (Hypothesis 1 &amp; 2)
+Every benchmark evaluates *after* the preference has been stated or evolved. None detect the **accumulating pre-transition signals** that precede an explicit correction event. HorizonBench shows models fail at belief update — but no work proactively detects drift before the explicit event occurs.
+
+### Gap 2: Hindsight supervision without annotation (Hypothesis 1)
+DRIFT uses correction events for *output quality* learning. Our hypothesis: use them as **distant supervision for detecting pre-correction patterns** in the preceding turns. No existing work applies hindsight labeling to temporal preference drift detection.
+
+### Gap 3: Proactive soft update before explicit correction (Hypothesis 3)
+All existing memory systems update on explicit triggers (stated preferences, correction events). None proactively adjust preference uncertainty based on accumulated implicit signals. TSUBASA&#39;s RECONCILE action is the closest, but still event-triggered.
+
+### Gap 4: Preference co-dependency graph (Hypothesis 4)
+HorizonBench has typed dependency edges in its mental state graph (dietary → restaurant → social plans), but this is only used for data generation, not for propagating uncertainty during inference. No existing system propagates preference drift signals through a learned co-dependency graph.
+
+---
+
+## 8. Recommendations for Experiment Design
+
+### Primary Datasets
+1. **HorizonBench** (4,245 items): Primary evaluation; evolved preferences with hard-negative distractors; 59% evolved
+2. **PersonaMem-v2** (5,000 items): Secondary evaluation; `updated` column for drift detection; 20.9% evolved
+
+### Proposed Training Corpus
+1. Use HorizonBench data generator to create synthetic pre-correction corpora:
+   - For each evolved preference item, extract turns T-k to T-1 before evolution event
+   - Label: positive (pre-drift signal), negative (control pre-stable sequence)
+   - This implements hypothesis (1): hindsight labeling from explicit evolution events
+
+2. Use DRIFT methodology on WildFeedback for real-world DSAT signal extraction
+
+### Baselines to Implement
+1. **Discrete-event memory baseline**: MemGPT/Mem0 — updates only on explicit corrections
+2. **Long-context LLM**: GPT-4o/Claude with full history
+3. **TSUBASA** (evolving memory without pre-correction detection)
+4. **Agentic memory** (PersonaMem-v2 framework)
+
+### Evaluation Protocol
+1. Compute MCQ accuracy on HorizonBench (evolved vs. static separately)
+2. Measure belief-update failure rate (vs. pre-evolution distractor selection)
+3. Measure PersonaMem-v2 accuracy (focus on `updated=True` items)
+4. PERMA-style temporal probing evaluation at different turns before drift
+5. Count &#34;detection lead&#34;: turns before explicit correction at which our model assigns high drift probability
+
+### Key Hyperparameters to Explore
+- Pre-correction window size k (hypothesis: 5-15 turns)
+- Hedging language weight in signal accumulation
+- Engagement entropy threshold
+- Co-dependency graph propagation strength
+
+
+════════════════════════════════════════════════════════════════════════════════
+                          PAPER REQUIREMENTS
+════════════════════════════════════════════════════════════════════════════════
+
+Generate a complete academic paper with the following structure:
+
+1. TITLE
+   - Clear, specific, informative
+   - Should convey main finding or contribution
+
+2. AUTHOR
+   - Use this exact author line in the \author{} block: Judy and NeuriCo
+
+3. ABSTRACT (150-250 words)
+   - Problem statement
+   - Approach
+   - Key results
+   - Significance
+
+4. INTRODUCTION
+   - Research problem and motivation
+   - Gap in existing work
+   - Our contribution (be specific)
+   - Paper organization
+
+5. RELATED WORK
+   - Organized by theme/approach
+   - Position our work relative to prior work
+   - Cite papers from literature review
+
+6. METHODOLOGY
+   - Clear description of approach
+   - Experimental setup
+   - Datasets used
+   - Evaluation metrics
+   - Baselines
+
+7. RESULTS
+   - Present results with tables and figures
+   - Statistical analysis
+   - Comparison to baselines
+   - Ablation studies (if applicable)
+
+8. DISCUSSION
+   - Interpretation of results
+   - Limitations
+   - Broader implications
+
+9. CONCLUSION
+   - Summary of contributions
+   - Key findings
+   - Future work
+
+10. REFERENCES
+   - BibTeX format
+   - All cited papers
+
+════════════════════════════════════════════════════════════════════════════════
+                          OUTPUT FORMAT
+════════════════════════════════════════════════════════════════════════════════
+
+Create a MODULAR LaTeX project with the following directory structure:
+
+paper_draft/
+├── main.tex              # Main file that imports all sections
+├── references.bib        # BibTeX references
+├── sections/
+│   ├── abstract.tex      # Abstract content
+│   ├── introduction.tex  # Introduction section
+│   ├── related_work.tex  # Related work section
+│   ├── methodology.tex   # Methodology section
+│   ├── results.tex       # Results section
+│   ├── discussion.tex    # Discussion section
+│   └── conclusion.tex    # Conclusion section
+├── figures/              # Directory for any generated figures
+├── tables/               # Directory for complex standalone tables
+└── appendix/             # Directory for appendix sections (if needed)
+
+INSTRUCTIONS:
+1. First, create the directory structure above (mkdir -p paper_draft/sections paper_draft/figures paper_draft/tables paper_draft/appendix)
+2. Write main.tex using the EXACT preamble for NEURIPS:
+
+   \documentclass{article}
+   \usepackage[final]{neurips_2025}  % NEURIPS style (neurips_2025.sty is in paper_draft/)
+   \usepackage[hidelinks]{hyperref}  % REQUIRED: clickable links
+   \usepackage{booktabs}  % REQUIRED: professional tables
+   \usepackage{graphicx}
+   \usepackage{amsmath,amssymb}
+
+   % Import command files
+   \input{commands/math}
+   \input{commands/general}
+   \input{commands/macros}
+
+   % Use this bibliography style:
+   \bibliographystyle{plainnat}
+
+   \author{Judy and NeuriCo}
+
+   - Use \input{sections/...} to include each section
+   - Use \bibliography{references} for references
+3. Write each section file with COMPLETE content (no placeholders)
+4. Each section file should include its \section{} command
+5. Write references.bib with all citations in BibTeX format
+6. After writing all files, compile the paper:
+   cd paper_draft && pdflatex -interaction=nonstopmode main.tex && bibtex main && pdflatex -interaction=nonstopmode main.tex && pdflatex -interaction=nonstopmode main.tex
+
+This modular structure allows humans to easily:
+- Edit individual sections without navigating a large file
+- Track changes per section
+- Reuse sections across different paper versions
+
+════════════════════════════════════════════════════════════════════════════════
+                          QUALITY REQUIREMENTS
+════════════════════════════════════════════════════════════════════════════════
+
+- Academic tone throughout
+- All claims must be supported by data from the experiment report
+- Proper citations using \cite{} commands
+- Clear figures and tables with proper captions
+- NO placeholder text - every section must have real content
+- The paper MUST compile without errors
+- If compilation fails, debug and fix the LaTeX errors
+
+════════════════════════════════════════════════════════════════════════════════
+                          LAB WRITING STYLE
+════════════════════════════════════════════════════════════════════════════════
+
+Follow these lab-specific conventions to match our paper style:
+
+1. LANGUAGE STYLE:
+   - Use active voice: "We propose", "We examine", "We focus on"
+   - Be direct and confident: "Our main question is...", "We hypothesize that..."
+   - State things clearly and simply - prefer plain language over jargon
+   - Use bold questions as paragraph organizers: {\bf what is X?}
+   - Include specific quantitative claims: "8.97% over baseline"
+   - Avoid fancy wording: "utilize" → "use", "facilitate" → "help"
+
+2. INTRODUCTION STRUCTURE:
+   - Engaging hook (get to the point quickly)
+   - Problem importance
+   - Gap identification
+   - Your approach with method figure reference
+   - Quantitative preview of results
+   - Contribution bullets (3-4 items, action verbs)
+
+3. CONTRIBUTION LISTS:
+   \begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+       \item We propose...
+       \item We conduct...
+       \item We complement...
+   \end{itemize}
+
+4. MODULAR COMMANDS STRUCTURE:
+   Command templates are pre-copied to paper_draft/commands/:
+   - math.tex: Math notation macros
+   - general.tex: Formatting macros
+   - macros.tex: Project-specific term definitions (customize this for your paper)
+
+   In main.tex, include:
+   \input{commands/math}
+   \input{commands/general}
+   \input{commands/macros}
+
+5. REFERENCE CONVENTIONS:
+   Use reference macros from math.tex:
+   - \figref{fig:name} for "figure 1" (lowercase, in-sentence)
+   - \Figref{fig:name} for "Figure 1" (capitalized, start of sentence)
+   - \secref{sec:name} for "section 2"
+
+6. TEXT FORMATTING:
+   - Use \para{Header text} for bold paragraph headers
+   - Define method/dataset names with \textsc and \xspace:
+     \newcommand{\methodname}{\textsc{MethodName}\xspace}
+
+7. TABLE FORMATTING:
+   - Use booktabs package (no vertical lines)
+   - Use \resizebox{\textwidth}{!}{...} for wide tables
+   - Use @{} to remove padding at table edges
+   - Use \cmidrule(lr){x-y} for sub-headers
+   - Use \textsc{} for dataset/method names in headers
+   - Bold best results with {\bf ...}
+
+8. FIGURE FORMATTING:
+   - Use 0.32\textwidth for 3-column subfigures
+   - Use 0.95\linewidth for full-width figures
+   - Use \input{figures/legend} for shared legends
+   - Write self-contained captions explaining key observations
+
+9. RESULTS PRESENTATION:
+   - Define \increase and \decrease for colored arrows (green up, red down)
+   - Bold best results in tables
+   - Report confidence intervals when available
+
+10. ALGORITHM STYLING:
+    - Use algpseudocode with [noend]
+    - Use \triangleright for comments
+
+11. HYPERLINKS (REQUIRED):
+    - Always use \usepackage[hidelinks]{hyperref} or with colored links
+    - All citations, section refs, figure refs, table refs must be clickable
+    - This is essential for reader navigation
+
+════════════════════════════════════════════════════════════════════════════════
+                          WORKFLOW: REVIEW AND REFLECT
+════════════════════════════════════════════════════════════════════════════════
+
+Before calling finish, you MUST complete these review steps:
+
+1. REVIEW RESOURCES (at the start):
+   - Read .claude/skills/paper-writer/SKILL.md for detailed guidance
+   - Study templates/paper_writing/lab_style_guide.md for style conventions
+   - Browse paper_examples/ for formatting and language patterns
+
+2. SELF-REFLECTION (before finishing):
+   After writing all sections, review your work against these criteria:
+
+   LANGUAGE CHECK:
+   - [ ] Is the writing clear and jargon-free?
+   - [ ] Are claims specific with quantitative support?
+   - [ ] Is active voice used throughout?
+
+   FORMATTING CHECK:
+   - [ ] Does main.tex include \input{commands/math}, \input{commands/general}, \input{commands/macros}?
+   - [ ] Is hyperref package included for clickable references?
+   - [ ] Do tables use booktabs (no vertical lines)?
+   - [ ] Are best results bolded in tables?
+   - [ ] Are figures/tables properly captioned?
+
+   STRUCTURE CHECK:
+   - [ ] Does introduction follow: hook → importance → gap → approach → preview → contributions?
+   - [ ] Are contribution bullets specific with action verbs?
+   - [ ] Does the paper compile without errors?
+
+3. FIX ISSUES:
+   - Address any issues found in the self-reflection
+   - Re-compile and verify the PDF looks correct
+
+Only after completing this review should you consider the paper finished.

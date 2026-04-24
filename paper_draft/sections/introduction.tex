@@ -1,0 +1,49 @@
+\section{Introduction}
+\label{sec:intro}
+
+Every conversational AI agent with a memory system contains a structural blind spot.
+When a user says ``Please forget that I like spicy food,'' the agent corrects its memory---but the responses it gave in the previous ten conversations were already wrong, built on a preference the user had been quietly moving away from.
+The correction event is not the moment the preference changed; it is the moment the user finally \emph{articulated} a change that had already occurred.
+{\bf What if a memory system could detect the change before the user has to say anything?}
+
+\para{The pre-correction window problem.}
+Long-term personalization systems such as \memgpt \citep{packer2023memgpt}, \mzero \citep{mem0_2025}, and \tsubasa \citep{zhang2026tsubasa} treat user preferences as discrete facts stored in a structured memory.
+When a preference changes, the agent updates its memory only when the user explicitly states the new preference.
+This design is natural for the post-correction period: once the correction is made, the agent can immediately act on it.
+But it leaves the pre-correction period entirely unaddressed.
+During this window, the user is implicitly signaling dissatisfaction---through hedging language, softened engagement, and gradual shifts in conversational tone---while the agent continues to apply a stale preference.
+
+\para{Evidence from benchmarks.}
+A striking convergence has emerged in recent personalization benchmarks.
+\horizonbench \citep{li2026horizonbench}, \personamem \citep{jiang2025personamem}, \perma \citep{liu2026perma}, and \alpsbench \citep{xiao2026alpsbench} have each independently identified ``belief-update failure'' as the primary bottleneck in long-term personalization.
+\citet{li2026horizonbench} find that over one-third of model errors on evolved preferences select pre-evolution values even when the evolved preference is present in context.
+Yet all these benchmarks evaluate models \emph{after} the correction event.
+None ask: can we detect preference drift \emph{before} the explicit correction?
+
+\para{Attractor dynamics and the pre-drift signal.}
+We draw on attractor dynamics theory \citep{nisbett1977telling} to motivate our approach.
+User preferences are stable attractor states that erode gradually through experience before the user consciously articulates the shift.
+This phase-transition model---illustrated in \figref{fig:phase_transition}---predicts that pre-drift signals exist and accumulate across multiple turns.
+The same phenomenon is confirmed by \driftmethod \citep{wang2025drift}, which shows that dissatisfaction signals (corrections, refinements, negative feedback) are 2.4$\times$ more prevalent than explicit satisfaction signals in real-world conversations.
+We can harness these signals for \emph{temporal preference drift detection}.
+
+\para{Our approach: hindsight-supervised drift detection.}
+We propose \herald (Hindsight-Supervised Early Recognition of Attractor-Level Drift), which turns every explicit correction into a retrospective training signal.
+For each correction at turn $\corr$, \herald labels turns $[\corr{-}k, \corr{-}1]$ as pre-drift examples---analogous to distant supervision in named-entity recognition~\citep{mintz2009distant}.
+This yields a self-supervised training corpus with zero human annotation cost.
+Our drift detector combines \sbert trajectory embeddings with handcrafted linguistic features in a gradient boosting classifier (see \figref{fig:phase_transition} for an overview).
+At inference time, the drift probability $\pdrift$ is used to interpolate the agent's response toward the anticipated updated preference, smoothly bridging the pre-correction gap.
+
+\para{Results.}
+\herald achieves AUC-ROC\,$=$\,0.999 on \personamem, outperforming a hand-engineered linguistic baseline (\tpd) by 0.348 AUC points and statistically ruling out the random baseline ($p < 0.001$).
+It detects drift a median of \textbf{10 turns} before explicit correction---exceeding the 3-turn target by 3.3$\times$---and produces responses with \textbf{36.5\%} higher semantic alignment with ground-truth updated preferences vs.\ discrete-event memory baselines ($p \approx 4.2{\times}10^{-101}$).
+Cross-dataset transfer to \horizonbench achieves a generalization ratio of 0.60, confirming that pre-drift patterns are partially universal across conversation styles.
+
+\para{Contributions.}
+We make the following contributions:
+\begin{itemize}[leftmargin=*,itemsep=0pt,topsep=2pt]
+    \item We propose \herald, a hindsight-supervised drift detector that learns pre-correction signals at zero annotation cost, using explicit correction events as distant supervision.
+    \item We define and operationalize the \emph{pre-correction window} as a first-class evaluation target---a protocol the field currently lacks---and show that proactive soft-updating improves pre-correction response quality by 36.5\% vs.\ discrete-event memory baselines.
+    \item We demonstrate that sentence-BERT trajectory embeddings capture drift-relevant semantic nuance unavailable to hand-engineered linguistic features, explaining a 0.348 AUC advantage in-domain on \personamem.
+    \item We construct and evaluate a preference co-dependency graph that enables uncertainty propagation across correlated preferences, and report the first cross-dataset generalization study of drift detection between \personamem and \horizonbench.
+\end{itemize}
