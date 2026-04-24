@@ -1,0 +1,313 @@
+idea:
+  title: Hindsight-Supervised Pre-correction Preference Drift Detection for Conversational
+    Agents
+  domain: artificial_intelligence
+  hypothesis: "Human preference change is a phase transition: preferences are quasi-stable\
+    \ attractors\nin a latent space, and implicit conversational signals (hedged language,\
+    \ reduced\nengagement, co-preference entropy) accumulate as perturbation energy\
+    \ that gradually\npushes a preference toward a basin boundary. The explicit \"\
+    I don't like X anymore\"\nevent is NOT the moment of change \u2014 it is the moment\
+    \ the phase transition completes\nand the user consciously registers a new attractor\
+    \ state.\n\nWe hypothesize that:\n(1) This pre-transition signal pattern is learnable\
+    \ in a self-supervised manner,\n    using explicit correction events as distant\
+    \ supervision for what the preceding\n    turns \"looked like before a drift\"\
+    \ \u2014 without any manual annotation.\n(2) A model trained with this hindsight\
+    \ supervision can detect imminent preference\n    transitions significantly before\
+    \ the explicit correction occurs (measured in turns).\n(3) An agent using this\
+    \ model to proactively soft-update its preference representation\n    will produce\
+    \ substantially better responses in the pre-correction window than\n    any discrete-event\
+    \ memory baseline, validated on PERMA and PersonaMem.\n(4) Drift propagates through\
+    \ an implicit preference co-dependency graph \u2014 detecting\n    drift in one\
+    \ preference (jazz) should increase uncertainty in correlated preferences\n  \
+    \  (vinyl, live concerts) even without direct signals on those preferences.\n"
+  background:
+    description: "Current long-term memory systems treat user preferences as discrete,\
+      \ stable facts\nupdated only upon explicit correction. This is wrong in two\
+      \ ways:\n\n1. REPRESENTATIONAL ERROR: Preferences are not binary \u2014 they\
+      \ exist on a continuous\n   spectrum and occupy attractor basins that can be\
+      \ destabilized before they flip.\n   Existing systems have no concept of \"\
+      preference that is probably about to change.\"\n\n2. TEMPORAL ERROR: Explicit\
+      \ corrections are the lagging indicator, not the signal.\n   By the time a user\
+      \ says \"I don't like jazz anymore,\" they have already implicitly\n   expressed\
+      \ this preference erosion across dozens of prior turns.\n\nThe phase transition\
+      \ framing explains an otherwise paradoxical observation\n(Nisbett & Wilson,\
+      \ 1977): preferences change gradually but users report them as\nsudden revelations.\
+      \ This is precisely what attractor dynamics predict \u2014 slow energy\naccumulation,\
+      \ then fast snap to a new basin. The gradual process is the drift;\nthe snap\
+      \ is the conscious realization.\n\nKEY METHODOLOGICAL INSIGHT:\nEvery explicit\
+      \ correction event in a conversation dataset is a retrospective label.\nGiven\
+      \ correction at turn T, turns [T-k, T-1] are positive examples of \"pre-drift.\"\
+      \nNo human annotation is required \u2014 the labels are already in the data.\n\
+      This is hindsight self-supervision, analogous to how entity linking papers use\n\
+      Wikipedia anchors as distant supervision for NER.\n"
+    papers:
+    - url: https://arxiv.org/abs/2310.08560
+      description: "MemGPT: Towards LLMs as Operating Systems \u2014 treats memory\
+        \ as discrete facts,\nno representation for preference uncertainty or trajectory.\
+        \ Serves as primary baseline.\n"
+    - url: https://arxiv.org/abs/2406.04141
+      description: "Mem0: The Memory Layer for Personalized AI \u2014 preference graph\
+        \ with discrete updates.\nCannot represent \"this preference is probably drifting\"\
+        \ state.\n"
+    - url: https://psycnet.apa.org/record/1977-11324-001
+      description: "Nisbett & Wilson (1977): Telling more than we can know \u2014\
+        \ foundational behavioral\npsychology evidence that introspective awareness\
+        \ of attitude change lags the change\nitself. Provides theoretical grounding\
+        \ for the \"realization lag\" phenomenon.\n"
+    - url: https://arxiv.org/abs/2005.00242
+      description: "Concept Drift in ML (survey) \u2014 rich literature on detecting\
+        \ distribution shift\nin data streams. We adapt drift detection to the preference\
+        \ trajectory problem,\nbut with a crucial difference: we learn the signal\
+        \ from hindsight labels rather\nthan assuming known drift statistics.\n"
+    - url: https://arxiv.org/abs/1706.03762
+      description: "Attention Is All You Need \u2014 architecture reference for sequence\
+        \ modeling over\npreference history; drift detector built on transformer encoder\
+        \ over turn embeddings.\n"
+    datasets:
+    - name: PERMA
+      source: PERMA benchmark for personalized memory and preference adaptation
+      description: 'Long-term conversational sessions with temporally evolving user
+        preferences,
+
+        including gradual drift, reactivation, and explicit override scenarios.
+
+        PRIMARY EVALUATION TARGET: pre-correction window response quality.
+
+        Used to mine hindsight training signal and evaluate drift detection lead time.
+
+        '
+    - name: PersonaMem
+      source: PersonaMem benchmark dataset
+      description: "Persona-grounded conversational memory benchmark, primarily featuring\n\
+        ask_to_forget and explicit preference override scenarios.\nCOMPLEMENTARY ROLE:\n\
+        (1) Provides additional hindsight supervision examples for training the drift\
+        \ detector.\n(2) Serves as a false-positive testbed: PersonaMem's stable\u2192\
+        explicit-override\n    scenarios should NOT be flagged as gradual drift; evaluates\
+        \ model specificity.\n(3) Enables cross-dataset generalization analysis \u2014\
+        \ drift detector trained on\n    PERMA evaluated on PersonaMem and vice versa.\n"
+  methodology:
+    approach: "We propose HERALD (Hindsight-supervised Early Recognition of Attractor-Level\
+      \ Drift),\na framework with three tightly coupled innovations:\n\nI.  PHASE\
+      \ TRANSITION REPRESENTATION\n    Each user preference is modeled as a particle\
+      \ in a learned energy landscape.\n    The model maintains a preference state\
+      \ vector and a basin-stability score.\n    As perturbation energy accumulates\
+      \ from implicit signals, the stability score\n    decays toward a phase transition\
+      \ threshold.\n\nII. HINDSIGHT SELF-SUPERVISED TRAINING\n    Explicit correction\
+      \ events in training data are used as distant supervision.\n    For each correction\
+      \ at turn T, turns [T-k, T-1] are labeled as \"pre-drift.\"\n    A transformer\
+      \ drift detector is trained to discriminate pre-drift sequences\n    from sequences\
+      \ preceding stable preference expressions.\n    No human annotation. No hand-engineered\
+      \ features.\n\nIII. CROSS-PREFERENCE PROPAGATION GRAPH\n    A learned preference\
+      \ co-dependency graph propagates drift uncertainty from\n    detected preferences\
+      \ to correlated preferences. Graph structure is inferred\n    from co-drift\
+      \ co-occurrence in training data (which preferences drift together).\n"
+    steps:
+    - "PHASE 1 \u2014 DATA PREPARATION\nExtract all explicit correction events from\
+      \ PERMA and PersonaMem.\nFor each correction at turn T, create:\n  - Positive\
+      \ window: turns [T-k, T-1] (pre-drift)\n  - Negative window: turns from sessions\
+      \ with no subsequent correction (stable)\n  - k determined by hyperparameter\
+      \ search over {5, 10, 20, 30} turns\nResult: labeled dataset of (conversation\
+      \ window, drift/stable) with no human annotation.\n"
+    - "PHASE 2 \u2014 DRIFT DETECTOR TRAINING\nArchitecture: transformer encoder over\
+      \ per-turn embeddings (sentence-BERT).\nEach turn is embedded; positional encoding\
+      \ encodes temporal distance from window end.\nOutput: P(drift onset | conversation\
+      \ window) for each tracked preference.\nTraining: binary cross-entropy with\
+      \ hindsight labels from Phase 1.\nKey design choice: the model learns WHAT pre-drift\
+      \ looks like, not which features\nmatter \u2014 feature engineering is replaced\
+      \ by representation learning.\n"
+    - "PHASE 3 \u2014 PHASE TRANSITION THRESHOLD CALIBRATION\nCalibrate the decision\
+      \ threshold on a held-out validation set.\nThreshold determines when P(drift)\
+      \ is high enough to trigger a soft-override.\nCalibration objective: maximize\
+      \ F1 on drift detection while controlling FPR < 15%.\n"
+    - "PHASE 4 \u2014 PREFERENCE CO-DEPENDENCY GRAPH CONSTRUCTION\nFrom training data,\
+      \ compute co-drift matrix: P(preference j drifts | preference i drifts).\nPrune\
+      \ edges below significance threshold (Fisher's exact test, p < 0.05).\nResult:\
+      \ a sparse preference dependency graph used for propagation during inference.\n"
+    - "PHASE 5 \u2014 INFERENCE PROTOCOL (HERALD RUNTIME)\nAt each conversation turn:\n\
+      \  (a) Update the rolling conversation window per tracked preference.\n  (b)\
+      \ Run drift detector \u2192 get P(drift) per preference.\n  (c) If P(drift)\
+      \ exceeds soft-threshold: issue soft-override (reduce preference\n      confidence,\
+      \ mark as \"in transition\").\n  (d) Propagate uncertainty to graph neighbors\
+      \ with learned decay weights.\n  (e) Generate response conditioned on the updated\
+      \ preference state\n      (high-confidence preferences used directly; in-transition\
+      \ preferences\n      handled with hedging or clarification strategy).\n"
+    - "PHASE 6 \u2014 EVALUATION\nPrimary: Pre-correction window response quality\
+      \ (LLM-judge).\nSecondary: Drift detection lead time, FPR on stable preferences,\
+      \ post-correction accuracy.\nAblations: no propagation graph / no hindsight\
+      \ supervision (hand-engineered features) /\n           no soft-override (discrete-event\
+      \ baseline).\n"
+    baselines:
+    - 'Discrete-event memory (MemGPT-style): updates only on explicit user correction'
+    - 'RAG with recency weighting: retrieves most recent preference expressions'
+    - Full conversation context (long-context LLM, no structured memory)
+    - "Hand-engineered drift detector: TPD model with manually specified features\
+      \ (engagement decay, sentiment hedging, topic avoidance) \u2014 ablates hindsight\
+      \ supervision"
+    - 'Oracle upper bound: preference ground-truth state known at all turns'
+    metrics:
+    - "Pre-correction window quality (PRIMARY):\nLLM-judge win rate vs. discrete-event\
+      \ baseline on turns in [T-k, T-1].\nThis is the main claim \u2014 HERALD should\
+      \ win here; baselines structurally cannot.\n"
+    - 'Drift detection lead time: turns before explicit correction that soft-override
+      is triggered'
+    - 'False positive rate: proportion of stable preference windows incorrectly flagged
+      as drifting'
+    - 'Propagation precision: whether graph-propagated uncertainty lands on correct
+      co-preferences'
+    - 'Post-correction recovery parity: performance should match baselines after explicit
+      correction'
+    - 'Cross-dataset generalization: detector trained on PERMA, evaluated on PersonaMem
+      and vice versa'
+  constraints:
+    compute: gpu_required
+    time_limit: 14400
+    memory: 32GB
+    budget: 80
+    dependencies:
+    - transformers>=4.40.0
+    - torch>=2.1.0
+    - openai>=1.0.0
+    - anthropic>=0.25.0
+    - numpy
+    - pandas
+    - scikit-learn
+    - scipy
+    - matplotlib
+    - seaborn
+    - tqdm
+  expected_outputs:
+  - type: metrics
+    format: json
+    fields:
+    - method
+    - pre_correction_win_rate
+    - drift_detection_lead_turns_mean
+    - drift_detection_lead_turns_p50
+    - false_positive_rate
+    - propagation_precision
+    - post_correction_parity
+    - cross_dataset_generalization
+    description: Full per-method comparison across PERMA and PersonaMem
+  - type: model
+    format: pytorch
+    description: 'Trained HERALD drift detector:
+
+      - Transformer encoder weights (preference drift classifier)
+
+      - Learned preference co-dependency graph (adjacency matrix + edge weights)
+
+      - Calibrated soft-threshold per preference domain
+
+      '
+  - type: visualization
+    format: png
+    description: "1. Phase transition diagram: P(drift) trajectory over time for representative\
+      \ sessions,\n   with ground-truth drift onset and explicit correction annotated\n\
+      2. Lead-time distribution: how many turns early does HERALD vs. baselines detect\
+      \ drift?\n3. Energy landscape visualization: 2D t-SNE of preference state vectors,\n\
+      \   colored by drift status \u2014 do drifting preferences move toward attractor\
+      \ boundaries?\n4. Co-dependency graph: preference clusters and their drift propagation\
+      \ edges\n5. Pre-correction quality curve: response quality by turn relative\
+      \ to correction event,\n   all methods overlaid \u2014 the key figure showing\
+      \ HERALD's advantage window\n"
+  - type: analysis
+    format: markdown
+    description: 'DRIFT TAXONOMY (derived from failure analysis, not assumed):
+
+      Classify detected and missed drifts by type:
+
+      - Habituation drift: preference erodes through repeated exposure (jazz example)
+
+      - Context-shift drift: external life change invalidates preference context (moved
+      cities)
+
+      - Identity-evolution drift: long-term growth changes underlying values
+
+      - Temporary suppression: mood/situational, NOT permanent drift (HERALD false
+      positive case)
+
+
+      For each type:
+
+      - Detection rate (lead time > 0?)
+
+      - Characteristic implicit signals that distinguish from stable or suppression
+
+      - Representative conversation excerpts
+
+      '
+  - type: report
+    format: markdown
+    description: 'IMPLICATIONS FOR MEMORY SYSTEM DESIGN:
+
+      - Case for adding a "pre-event" regime to structured memory systems like StateMem
+
+      - Pre-correction window as a new standard evaluation protocol for memory benchmarks
+
+      - When to soft-override vs. ask for clarification (agent policy recommendation)
+
+      '
+  evaluation_criteria:
+  - HERALD achieves statistically significant pre-correction window win rate vs. discrete-event
+    baseline (paired t-test, p < 0.05) on both PERMA and PersonaMem
+  - Drift detection lead time median > 3 turns (i.e., model detects drift well before
+    correction)
+  - False positive rate on stable preference windows < 15%
+  - 'Cross-dataset generalization: detector trained on PERMA retains >50% of in-domain
+    lead time when evaluated on PersonaMem (and vice versa)'
+  - Hindsight-supervised HERALD outperforms hand-engineered TPD baseline, demonstrating
+    that learned representation > feature engineering for this problem
+  - Post-correction performance parity with discrete-event baseline (HERALD should
+    not degrade post-correction recovery)
+  - All 5 baselines evaluated; oracle upper bound quantifies ceiling
+  - Results reproducible across 3 independent runs with different random seeds
+  metadata:
+    author: Judy
+    created_at: '2026-04-24T05:58:52.386654'
+    tags:
+    - preference-drift
+    - self-supervised-learning
+    - hindsight-supervision
+    - distant-supervision
+    - phase-transition
+    - attractor-dynamics
+    - long-term-memory
+    - personalization
+    - conversational-agents
+    - PERMA
+    - PersonaMem
+    - pre-correction-evaluation
+    priority: high
+    estimated_duration: 6 hours
+    notes: "WHY THIS IS MORE NOVEL THAN SIMPLE TPD:\n\nThe original TPD formulation\
+      \ (value, confidence, drift_rate) is essentially a\nKalman filter with hand-engineered\
+      \ features \u2014 this already exists in recommendation\nsystems literature.\
+      \ The key innovations here are orthogonal:\n\n1. HINDSIGHT SUPERVISION (methodological):\n\
+      \   We don't engineer which signals matter \u2014 we let the model learn from\
+      \ the data\n   what pre-drift looks like. The distant supervision trick is the\
+      \ core novelty.\n   Analogy: the jump from hand-crafted NER features to BERT\
+      \ + entity linking labels.\n\n2. PHASE TRANSITION FRAMING (theoretical):\n \
+      \  Explains the paradox that all memory papers ignore: why do preferences change\n\
+      \   gradually but users report them as sudden realizations? Attractor dynamics.\n\
+      \   This is the first formalization of this phenomenon for conversational AI.\n\
+      \n3. PRE-CORRECTION EVALUATION PROTOCOL (benchmark contribution):\n   Existing\
+      \ benchmarks only test memory after correction. We introduce the\n   pre-correction\
+      \ window as a first-class evaluation target. This changes what\n   \"good memory\"\
+      \ means and is likely to be adopted by future benchmarks.\n\nCONNECTION TO STATEMEM:\n\
+      StateMem handles the POST-event world (after TEMP_OVERRIDE / REACTIVATE fires).\n\
+      HERALD handles the PRE-event world (before any typed event is generated).\n\
+      Together they cover the full preference lifecycle: gradual drift \u2192 phase\
+      \ transition\n\u2192 explicit correction \u2192 state reconstruction. Complementary,\
+      \ not competing.\n\nOPEN RISKS:\n1. PersonaMem's ask_to_forget scenarios may\
+      \ confound hindsight supervision \u2014\n   a sudden \"please forget X\" looks\
+      \ different from a gradual drift. May need\n   to stratify training data by\
+      \ correction type.\n2. Window size k is a critical hyperparameter; too small\
+      \ misses early signals,\n   too large contaminates with pre-stable-period noise.\n\
+      3. Phase transition framing assumes preferences ARE quasi-stable between changes.\n\
+      \   This may not hold for highly volatile users \u2014 need to test on diverse\
+      \ user profiles.\n4. The co-dependency graph requires sufficient co-drift co-occurrence\
+      \ in training data.\n   Rare preference pairs may have unreliable edges.\n"
+    idea_id: hindsight_supervised_pre_corre_20260424_055852_b83fb505
+    status: submitted
+    github_repo_name: hindsight_supervised_pre_corre_20260424_055852_b83fb505
+    github_repo_url: https://github.com/JudyZhu45/hindsight_supervised_pre_corre_20260424_055852_b83fb505
